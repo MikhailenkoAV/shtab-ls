@@ -7,9 +7,9 @@ const people=Array.from({length:12},(_,i)=>({id:`p${i}`,name:`Тестовый �
 const fleet=[{id:'b1',type:'R44',number:'RA-04186',operator:'АОН',monthlyPlanEnabled:true},{id:'b2',type:'R44',number:'RA-04359',operator:'АОН',monthlyPlanEnabled:true}];
 const make=(ps=people,bs=fleet,shifts=[],manual=[],busy=[],options={},eligible)=>buildMonthlyAutoPlan('2026-12',ps,bs,shifts,manual,busy,options,eligible);
 
-test('all enabled boards have primary and reserve; assignments are deterministic and never double-book automatic pilots',()=>{
+test('all enabled boards have primary and reserve; assignments are deterministic and never duplicate a pilot on the same board',()=>{
  const plan=make();assert.deepEqual(plan,make());assert.equal(plan.vacancies.length,0);assert.equal(plan.assignments.length,31*2*2);
- const used=new Set();for(const a of plan.assignments){const k=a.date+':'+a.personId;assert.ok(!used.has(k));used.add(k);assert.equal(a.source,'automatic');}
+ const used=new Set();for(const a of plan.assignments){const k=a.date+':'+a.aircraft+':'+a.personId;assert.ok(!used.has(k));used.add(k);assert.equal(a.source,'automatic');}
  assert.equal(make(people,[{...fleet[0],monthlyPlanEnabled:false}]).assignments.length,0);
 });
 test('only matching operator, type and PIC qualifications may be assigned; night is explicit',()=>{
@@ -34,7 +34,7 @@ test('facts replace planned crew and busy entries without rewriting stored data;
  const busy=[{id:'old',personId:'p1',dateFrom:date,dateTo:date,activity:'vacation',note:'План'}];
  const before=JSON.stringify({manual,shifts,busy});const plan=make(people,fleet,shifts,manual,busy);
  assert.deepEqual(plan.assignments.filter(a=>a.date===date&&a.aircraft==='RA-04186'&&a.role==='primary').map(a=>a.personId),['p1','p2']);
- assert.equal(JSON.stringify({manual,shifts,busy}),before);assert.ok(plan.assignments.filter(a=>a.date===date&&a.source==='automatic').every(a=>a.personId!=='p1'&&a.personId!=='p2'));
+ assert.equal(JSON.stringify({manual,shifts,busy}),before);assert.ok(plan.assignments.filter(a=>a.date===date&&a.aircraft==='RA-04186'&&a.source==='automatic').every(a=>a.personId!=='p1'&&a.personId!=='p2'));
 });
 test('manual allocations stay pinned, new actual nonflight occupation displaces them',()=>{
  const a={id:'manual',personId:'p0',date:'2026-12-03',aircraft:'RA-04186',role:'reserve'};
@@ -74,4 +74,39 @@ test('factual employment PDF includes real nonflight records and never automatic
 test('planning options validate imported values and retain explicit disablement',()=>{
  assert.deepEqual(normalizeAutoPlanOptions({enabled:false,start:'99:00',workMinutes:Infinity,night:true}),{enabled:false,start:'08:00',workMinutes:480,night:true});
  assert.equal(normalizeAutoPlanOptions({workMinutes:900}).workMinutes,720);
+});
+
+
+test('a small crew may fill several different aircraft on the same date, without being its own reserve',()=>{
+ const plan=make(people.slice(0,2));
+ const fullDate=plan.assignments.find(a=>plan.assignments.filter(b=>b.date===a.date).length===4)?.date;
+ assert.ok(fullDate,'a day with both pilots available should fill four aircraft/role slots');
+ const day=plan.assignments.filter(a=>a.date===fullDate);
+ assert.equal(new Set(day.map(a=>a.personId)).size,2);
+ for(const board of fleet){const slots=day.filter(a=>a.aircraft===board.number);assert.equal(slots.length,2);assert.notEqual(slots[0].personId,slots[1].personId);}
+});
+test('a factual flight preserves a manual assignment on another aircraft and allows automatic allocations there',()=>{
+ const pool=people.slice(0,2), baseline=make(pool);
+ const date=baseline.assignments.find(a=>baseline.assignments.filter(b=>b.date===a.date).length===4).date;
+ const pilot=pool[0].id;
+ const shifts=[{id:'flown',personId:pilot,date,activity:'flight',start:'08:00',workMinutes:480,segments:[{aircraft:'RA-04186',dutyStart:'08:00',dutyEnd:'16:00'}]}];
+ const manual=[{id:'other-board',personId:pilot,date,aircraft:'RA-04359',role:'primary'}];
+ const plan=make(pool,fleet,shifts,manual);
+ assert.equal(plan.assignments.find(a=>a.id==='other-board').source,'manual');
+ assert.ok(plan.assignments.some(a=>a.personId===pilot&&a.date===date&&a.source==='actual'));
+ const automatic=make(pool,fleet,shifts);
+ assert.ok(automatic.assignments.some(a=>a.personId===pilot&&a.date===date&&a.aircraft==='RA-04359'&&a.source==='automatic'));
+});
+test('multiple aircraft assignments still count as one working day for weekly rest',()=>{
+ const pool=people.slice(0,2), one=make(pool,[fleet[0]]), two=make(pool,fleet);
+ assert.deepEqual([...two.activities],[...one.activities]);
+ for(const p of pool){const oneDays=new Set(one.assignments.filter(a=>a.personId===p.id).map(a=>a.date));const twoDays=new Set(two.assignments.filter(a=>a.personId===p.id).map(a=>a.date));assert.deepEqual(twoDays,oneDays);}
+});
+test('additional board allocations preserve qualifications and do not bypass entered nonflight occupation',()=>{
+ const date='2026-12-02', pilot=people[0];
+ const shifts=[{personId:pilot.id,date,activity:'flight',segments:[{aircraft:'RA-04186',dutyStart:'08:00',dutyEnd:'16:00'}]},{personId:pilot.id,date,activity:'trip'}];
+ const plan=make(people,fleet,shifts);
+ assert.ok(plan.assignments.filter(a=>a.date===date&&a.source==='automatic').every(a=>a.personId!==pilot.id));
+ const wrongType=make(people,[fleet[0],{...fleet[1],type:'R66'}]);
+ assert.ok(wrongType.assignments.every(a=>a.aircraft!=='RA-04359'));
 });

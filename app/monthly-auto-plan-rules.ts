@@ -75,32 +75,42 @@ export function buildMonthlyAutoPlan(month: string, allPeople: AutoPlanPerson[],
   const manualByDay = new Map<string, PlanAssignment[]>();
   for (const a of manual) { const k=key(a.personId,a.date); manualByDay.set(k,[...(manualByDay.get(k)??[]),a]); }
   const states=new Map<string,DutyState>(), loads=new Map<string,number>(), primaryLoads=new Map<string,number>();
-  const updateDay=(person: AutoPlanPerson, date:string, working:boolean) => {
+  const updateDay=(person: AutoPlanPerson, date:string, working:boolean, plannedDuty=false) => {
     const entries=actual.get(key(person.id,date)); const b=busyByDay.get(key(person.id,date));
     if (entries?.length) {
       const work=entries.filter(s=>!nonWorking(s.activity)); if(!work.length)return;
-      const start=Math.min(...work.map(s=>at(date, clock(s.start || s.segments?.[0]?.dutyStart || "00:00"))));
+      const actualStart=Math.min(...work.map(s=>at(date, clock(s.start || s.segments?.[0]?.dutyStart || "00:00"))));
+      const start=plannedDuty?Math.min(actualStart,at(date,clock(options.start))):actualStart;
+      const actualEnd=Math.max(...work.map(dutyEnd));
+      const end=plannedDuty?Math.max(actualEnd,at(date,clock(options.start)+options.workMinutes)):actualEnd;
       const splitCount=work.reduce((n,s)=>n+new Set((s.segments??[]).filter(seg=>seg.splitShift).map(seg=>seg.splitGroupId || s.id || date)).size,0);
-      states.set(person.id,advance(states.get(person.id),start,Math.max(...work.map(dutyEnd)),splitCount,work.every(s=>s.awayFromBase)?AWAY_FROM_BASE_DAILY_REST_MINUTES:DAILY_REST_MINUTES));return;
+      states.set(person.id,advance(states.get(person.id),start,end,splitCount,!plannedDuty&&work.every(s=>s.awayFromBase)?AWAY_FROM_BASE_DAILY_REST_MINUTES:DAILY_REST_MINUTES));return;
     }
     if(b && nonWorking(b.activity))return;
     if(working || b)states.set(person.id,advance(states.get(person.id),at(date,clock(options.start)),at(date,clock(options.start)+options.workMinutes),0,DAILY_REST_MINUTES));
   };
   const history=[...new Set([...actualByDate.keys(),...manual.map(a=>a.date),...busyByDay.keys()].map(d=>d.includes("\u0001")?d.split("\u0001")[1]:d))].filter(d=>d<dates[0]).sort();
-  for(const date of history)for(const person of people)updateDay(person,date,Boolean(manualByDay.get(key(person.id,date))?.length));
+  for(const date of history)for(const person of people){const planned=Boolean(manualByDay.get(key(person.id,date))?.length);updateDay(person,date,planned,planned);}
   const eligibilityCache=new Map<string,string|null>();
   for(const date of dates) {
-    const used=new Set<string>(), occupied=new Set<string>(); const dailyStart=at(date,clock(options.start));
-    // Facts replace planned allocations on the same board/day and for that pilot/day.
+    const used=new Set<string>(), occupied=new Set<string>(), usedOnBoard=new Set<string>();
+    const dayLoads=new Map<string,number>();
+    const markAssigned=(personId:string,board:string)=>{const k=`${personId}:${board}`;if(!usedOnBoard.has(k)){usedOnBoard.add(k);dayLoads.set(personId,(dayLoads.get(personId)??0)+1);}used.add(personId);};
+    const occupiedByOtherActivity=(personId:string)=>{
+      const entries=actual.get(key(personId,date));
+      return entries?.length ? entries.some(s=>s.activity!=="flight") : busyByDay.has(key(personId,date));
+    };
+    const dailyStart=at(date,clock(options.start));
+    // Facts replace the actual board/day slot; other boards remain available to that pilot.
     for(const s of actualByDate.get(date)??[])if(s.activity==="flight")for(const board of new Set((s.segments??[]).map(x=>x.aircraft))) {
       if(!boards.has(board))continue;
       const id=`actual:${s.personId}:${date}:${board}`;
       if(result.assignments.some(a=>a.id===id))continue;
-      result.assignments.push({id,date,aircraft:board,role:"primary",personId:s.personId,activity:"flight",source:"actual"});occupied.add(slot(date,board,"primary"));used.add(s.personId);
+      result.assignments.push({id,date,aircraft:board,role:"primary",personId:s.personId,activity:"flight",source:"actual"});occupied.add(slot(date,board,"primary"));markAssigned(s.personId,board);
     }
     for(const a of manual.filter(a=>a.date===date && personIds.has(a.personId) && boards.has(a.aircraft))) {
-      if(actual.has(key(a.personId,date)) || busyByDay.has(key(a.personId,date)) || occupied.has(slot(date,a.aircraft,a.role)))continue;
-      result.assignments.push({...a,source:"manual"});occupied.add(slot(date,a.aircraft,a.role));used.add(a.personId);
+      if(occupiedByOtherActivity(a.personId) || usedOnBoard.has(`${a.personId}:${a.aircraft}`) || occupied.has(slot(date,a.aircraft,a.role)))continue;
+      result.assignments.push({...a,source:"manual"});occupied.add(slot(date,a.aircraft,a.role));markAssigned(a.personId,a.aircraft);
     }
     const rosterOff=(p:AutoPlanPerson)=> {
       const day=Math.floor(Date.UTC(...date.split('-').map((v,i)=>Number(v)-(i===1?1:0)) as [number,number,number])/86_400_000);
@@ -109,10 +119,10 @@ export function buildMonthlyAutoPlan(month: string, allPeople: AutoPlanPerson[],
     const qualifiedOperator=(person:AutoPlanPerson, board:AircraftConfig):AircraftOperator|undefined => normalizeAircraftOperators(board.operators,board.operator).find(op=>person.qualifications?.some(q=>q.operators.includes(op)&&q.aircraftTypes.map(canonicalAircraftType).includes(canonicalAircraftType(board.type))&&q.seats.some(s=>s==="Командир ВС"||s==="КВС")&&(!options.night||q.nightAircraftTypes?.map(canonicalAircraftType).includes(canonicalAircraftType(board.type)))));
     const reason=(p:AutoPlanPerson,board:AircraftConfig): string|null => {
       if(!p.active || !isEmployedOnDate(p,date))return "Не входит в работающий состав";
-      if(used.has(p.id))return "Уже назначен на этот день";
-      if(actual.has(key(p.id,date)) || busyByDay.has(key(p.id,date)))return "Другая внесённая занятость";
+      if(usedOnBoard.has(`${p.id}:${board.number}`))return "Уже назначен на этот борт";
+      if(occupiedByOtherActivity(p.id))return "Другая внесённая занятость";
       const op=qualifiedOperator(p,board);if(!op)return "Нет подходящего допуска на тип, эксплуатанта или ночь";
-      if(rosterOff(p))return "Плановый день отдыха";
+      if(rosterOff(p) && !actual.get(key(p.id,date))?.some(s=>s.activity==="flight"))return "Плановый день отдыха";
       const rest=restReason(states.get(p.id),dailyStart);if(rest)return rest;
       const k=`${p.id}:${date}:${op}:${board.type}`;
       if(!eligibilityCache.has(k))eligibilityCache.set(k,eligibility?eligibility(p.id,date,op,board.type):p.readinessStatus==="allowed"||p.readinessStatus==="restricted"?null:"Нет подтверждённой готовности по документам");
@@ -122,17 +132,17 @@ export function buildMonthlyAutoPlan(month: string, allPeople: AutoPlanPerson[],
       const ordered=[...fleet].sort((a,b)=>people.filter(p=>!reason(p,a)).length-people.filter(p=>!reason(p,b)).length || a.number.localeCompare(b.number));
       for(const board of ordered) {
         if(occupied.has(slot(date,board.number,role)))continue;
-        const candidates=people.filter(p=>!reason(p,board)).sort((a,b)=>(loads.get(a.id)??0)-(loads.get(b.id)??0) || (role==="primary"?(primaryLoads.get(a.id)??0)-(primaryLoads.get(b.id)??0):0) || a.id.localeCompare(b.id));
+        const candidates=people.filter(p=>!reason(p,board)).sort((a,b)=>(dayLoads.get(a.id)??0)-(dayLoads.get(b.id)??0) || (loads.get(a.id)??0)-(loads.get(b.id)??0) || (role==="primary"?(primaryLoads.get(a.id)??0)-(primaryLoads.get(b.id)??0):0) || a.id.localeCompare(b.id));
         const chosen=candidates[0];
         if(!chosen){const reasons=[...new Set(people.map(p=>reason(p,board)).filter(Boolean))];result.vacancies.push({date,aircraft:board.number,role,reason:reasons.length?reasons.join("; "):"Нет сотрудников для планирования"});continue;}
-        result.assignments.push({id:`auto:${date}:${board.number}:${role}`,date,aircraft:board.number,role,personId:chosen.id,operator:qualifiedOperator(chosen,board),activity:"flight",source:"automatic"});used.add(chosen.id);occupied.add(slot(date,board.number,role));
+        result.assignments.push({id:`auto:${date}:${board.number}:${role}`,date,aircraft:board.number,role,personId:chosen.id,operator:qualifiedOperator(chosen,board),activity:"flight",source:"automatic"});markAssigned(chosen.id,board.number);occupied.add(slot(date,board.number,role));
       }
     }
     for(const person of people) {
       const k=key(person.id,date), hasActual=actual.has(k), hasBusy=busyByDay.has(k);
       if(!hasActual&&!hasBusy&&!used.has(person.id)&&options.enabled && person.active && isEmployedOnDate(person,date))result.activities.set(k,rosterOff(person)||restReason(states.get(person.id),dailyStart)?"dayoff":"standby");
       const working=used.has(person.id)||result.activities.get(k)==="standby";
-      updateDay(person,date,working);
+      updateDay(person,date,working,result.assignments.some(a=>a.date===date&&a.personId===person.id&&a.source!=="actual"));
       if(used.has(person.id)){loads.set(person.id,(loads.get(person.id)??0)+1);if(result.assignments.some(a=>a.date===date&&a.personId===person.id&&a.role==="primary"))primaryLoads.set(person.id,(primaryLoads.get(person.id)??0)+1);}
     }
   }
