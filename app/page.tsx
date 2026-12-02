@@ -17,6 +17,8 @@ import {
   downloadCumulativeFlightExcel,
 } from "./cumulative-flight-report";
 import type { PlanEditRequest } from "./monthly-plan";
+import { DEFAULT_AUTO_PLAN_OPTIONS, normalizeAutoPlanOptions } from "./monthly-auto-plan-rules";
+import type { AutoPlanOptions } from "./monthly-auto-plan-rules";
 
 import {
   aircraftTypeForNumber,
@@ -174,6 +176,7 @@ type DashboardAlert = {
   sortDate: string;
 };
 type AppData = {
+  autoPlanOptions: AutoPlanOptions;
   people: Person[];
   shifts: Shift[];
   certifications: CertificationRecord[];
@@ -208,6 +211,7 @@ const EMPTY_SETTINGS: CompanySettings = {
   generalDirector: "",
 };
 const EMPTY_DATA: AppData = {
+  autoPlanOptions: DEFAULT_AUTO_PLAN_OPTIONS,
   people: [],
   shifts: [],
   certifications: [],
@@ -374,6 +378,7 @@ function openDatabase(): Promise<IDBDatabase> {
 
 function normalizeAppData(stored?: Partial<AppData>): AppData {
   return {
+        autoPlanOptions: normalizeAutoPlanOptions(stored?.autoPlanOptions),
         people: (stored?.people ?? []).map(normalizePerson),
         shifts: (stored?.shifts ?? []).map(normalizeShift),
         certifications: (stored?.certifications ?? []).map(normalizeTrainingRecord),
@@ -1086,6 +1091,26 @@ function Workspace({ session }: { session: Session }) {
       new Date(`${todayIso}T12:00:00`),
     ),
   ])), [data.certifications, data.people, data.personalProfiles, todayIso]);
+  const planningContext = useMemo(() => {
+    const shifts = new Map<string, typeof expandedShifts>();
+    const records = new Map<string, CertificationRecord[]>();
+    expandedShifts.forEach(s => { const list=shifts.get(s.personId); if(list)list.push(s);else shifts.set(s.personId,[s]); });
+    data.certifications.forEach(r => { const list=records.get(r.personId);if(list)list.push(r);else records.set(r.personId,[r]); });
+    return { shifts, records, people: new Map(data.people.map(p=>[p.id,p])) };
+  }, [expandedShifts,data.certifications,data.people]);
+  const autoPlanEligibility = useCallback((personId: string, date: string, operator: AircraftOperator, aircraftType: string): string | null => {
+    const profile=normalizePilotPersonalProfile(data.personalProfiles[personId]);
+    if(profile.medical.examinationDate>date)profile.medical={...profile.medical,examinationDate:"",expiryDate:""};
+    const records=(planningContext.records.get(personId)??[]).filter(r=>!(r.issuedDate||r.startDate)||(r.issuedDate||r.startDate)<=date);
+    const ready=readinessForOperator(employeeReadiness(records,profile,new Date(`${date}T12:00:00`)),operator,aircraftType);
+    if(!ready || ready.status==="undetermined")return "Нет подтверждённой готовности по документам";
+    if(ready.status==="not_allowed")return readinessBlockReason(ready)??"Нет допуска по документам";
+    const person=planningContext.people.get(personId);
+    if(!person)return "Нет карточки сотрудника";
+    const rows=buildControlRows([person],(planningContext.shifts.get(personId)??[]).filter(s=>s.date.slice(0,10)<=date),[],date);
+    const expired=rows.find(r=>r.aircraftType===aircraftType&&r.status==="expired"&&(r.kind==="type"||(data.autoPlanOptions.night&&r.kind==="night")));
+    return expired ? `${expired.subject}: ${expired.statusLabel}` : null;
+  },[planningContext,data.personalProfiles,data.autoPlanOptions.night]);
   const alerts = useMemo(() => {
     const result: DashboardAlert[] = [];
     restIssues.filter((issue) => isCurrentMonthDate(issue.date, todayIso) && isRestIssueVisible(issue)).forEach((issue) => {
@@ -1695,6 +1720,9 @@ function Workspace({ session }: { session: Session }) {
                   : <MonthlyPlanView
                 people={data.people.map((person) => ({ ...person, readiness: readinessByPerson[person.id], readinessStatus: readinessByPerson[person.id]?.status, readinessReason: readinessBlockReason(readinessByPerson[person.id]) ?? readinessByPerson[person.id]?.reasons[0]?.detail ?? "" }))}
                 shifts={expandedShifts}
+                autoOptions={data.autoPlanOptions}
+                onAutoOptionsChange={(autoPlanOptions) => setData(current => ({...current, autoPlanOptions}))}
+                eligibility={autoPlanEligibility}
                 assignments={data.planAssignments}
                 busyEntries={data.planBusyEntries}
                 fleet={data.aircraftFleet}
@@ -2095,7 +2123,7 @@ function FlightReportModal({ people, shifts, externalFlights, cumulativeFlightSo
     : reportType === "monthly"
       ? "Налёт по каждому месяцу: кресло, тип ВС, цель, общий и ночной налёт. Итоги за месяц и весь период, включая дополнительный налёт по справкам. Борта одного типа объединяются; месяцы без налёта показываются с нулём."
     : reportType === "employment"
-      ? "Фактические смены имеют приоритет. Если записи нет, отчёт использует месячный план: свободный день становится ожиданием полёта, а после 6 рабочих дней подряд — выходным."
+      ? "Только фактические записи: смены, командировки, отпуск, обучение и другая внесённая занятость. Месячный план не подставляется; дни без записи отмечаются отдельно."
       : reportType === "cumulative"
         ? "Общий Excel-отчёт включает исходные данные из файла «Баркову С.В.» за январь–июнь 2026 года и дополняет листы «ВС» и «КВС» всеми полётами сайта с 01.07.2026 по выбранную дату."
         : "Итоговая справка: пилот, тип ВС, общий налёт, ночь и инструкторский налёт — без разделения по эксплуатантам.";

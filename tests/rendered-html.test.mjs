@@ -121,14 +121,14 @@ test("monthly report contains every calendar day, aircraft types and flight-time
   assert.match(serialized, /3:30/);
   assert.match(serialized, /1:30/);
   assert.match(serialized, /0:45/);
-  assert.match(serialized, /Выходной/);
-  assert.doesNotMatch(serialized, /Нет записи/);
+  assert.doesNotMatch(serialized, /Автоматически:/);
+  assert.match(serialized, /Нет записи/);
   assert.match(serialized, /8:00/);
   assert.match(serialized, /Москва/);
   assert.match(serialized, /ИТОГО ПО СОТРУДНИКУ/);
 });
 
-test("employment report uses monthly plan only when an actual record is absent", () => {
+test("employment report ignores both planned board allocations and planned nonflight occupation", () => {
   const report = buildEmploymentReport(
     "2026-07-10",
     "2026-07-13",
@@ -143,18 +143,16 @@ test("employment report uses monthly plan only when an actual record is absent",
       { id: "flight-plan", personId: "pilot", date: "2026-07-11", aircraft: "RA-01902", role: "primary", activity: "flight" },
       { id: "standby-plan", personId: "pilot", date: "2026-07-12", aircraft: "RA-01902", role: "reserve", activity: "standby" },
     ],
-    [],
+    [{ id: "planned-leave", personId: "pilot", dateFrom: "2026-07-13", dateTo: "2026-07-13", activity: "vacation", note: "Только в плане" }],
   );
   const serialized = JSON.stringify(report);
   assert.match(serialized, /Фактическая запись/);
-  assert.match(serialized, /Полётная смена/);
-  assert.match(serialized, /Ожидание полёта/);
-  assert.match(serialized, /RA-01902/);
-  assert.match(serialized, /Выходной/);
+  assert.doesNotMatch(serialized, /RA-01902|Только в плане|Автоматически:/);
+  assert.match(serialized, /Нет записи/);
   assert.equal([...serialized.matchAll(/ignored-plan/g)].length, 0);
 });
 
-test("employment report automatically schedules six standby days followed by a day off", () => {
+test("employment report leaves unknown days unknown instead of inventing standby and rest", () => {
   const report = buildEmploymentReport(
     "2026-07-13",
     "2026-07-19",
@@ -163,8 +161,8 @@ test("employment report automatically schedules six standby days followed by a d
     "pilot",
   );
   const serialized = JSON.stringify(report);
-  assert.equal([...serialized.matchAll(/Автоматически: ожидание полёта, сотрудник не назначен/g)].length, 6);
-  assert.equal([...serialized.matchAll(/Автоматически: выходной после 6 рабочих дней подряд/g)].length, 1);
+  assert.equal([...serialized.matchAll(/"text":"Нет записи"/g)].length, 7);
+  assert.doesNotMatch(serialized, /Автоматически:/);
 });
 
 test("summary and common cumulative reports use the requested flight totals", () => {

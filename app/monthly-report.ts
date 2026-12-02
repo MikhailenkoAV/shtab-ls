@@ -1,13 +1,6 @@
 import type { Content, StyleDictionary, TableCell, TDocumentDefinitions } from "pdfmake/interfaces";
-import { aircraftNumbersByType, canonicalAircraftType } from "./aircraft-rules.ts";
+import { canonicalAircraftType } from "./aircraft-rules.ts";
 import { crewDutyMinutes } from "./crew-rules.ts";
-import {
-  aircraftTypeForNumber,
-  automaticPlanActivityKey,
-  buildAutomaticPlanActivityMap,
-  planBusyLabels,
-  planRoleLabels,
-} from "./monthly-plan-rules.ts";
 
 export type FlightReportPerson = {
   id: string;
@@ -695,83 +688,10 @@ function employmentPersonSection(person: FlightReportPerson, dates: string[], sh
         },
         layout: "lightHorizontalLines",
       },
-      { text: "Каждая фактическая полётная смена выводится отдельной строкой. РС — разделение полётной смены на части; знак «+» означает наличие разделения. При отсутствии фактической или ручной плановой записи день автоматически отмечается как «Ожидание полёта», а после 6 рабочих дней подряд — как «Выходной».", style: "note", margin: [0, 10, 0, 0] },
+      { text: "Каждая фактическая полётная смена выводится отдельной строкой. РС — разделение полётной смены на части; знак «+» означает наличие разделения. В отчёт включены только фактические записи журнала. Назначения на борта и занятость из месячного плана не включаются; при отсутствии фактической записи указано «Нет записи».", style: "note", margin: [0, 10, 0, 0] },
     ],
     pageBreak: pageBreak ? "before" : undefined,
   };
-}
-
-function plannedEmploymentFallback(
-  people: FlightReportPerson[],
-  dates: string[],
-  actualShifts: FlightReportShift[],
-  assignments: EmploymentPlanAssignment[],
-  busyEntries: EmploymentPlanBusyEntry[],
-  allActualShifts: FlightReportShift[],
-): FlightReportShift[] {
-  const actualDates = new Set(actualShifts.map((shift) => `${shift.personId}\u0001${shift.date}`));
-  const automaticPlanActivities = buildAutomaticPlanActivityMap(
-    people,
-    dates,
-    assignments,
-    busyEntries,
-    allActualShifts,
-  );
-  return people.flatMap((person) => dates.flatMap((date) => {
-    if (actualDates.has(`${person.id}\u0001${date}`)) return [];
-    const busy = busyEntries.find((entry) =>
-      entry.personId === person.id && date >= entry.dateFrom && date <= entry.dateTo);
-    if (busy) {
-      return [{
-        id: `plan-busy-${busy.id ?? busy.activity}-${person.id}-${date}`,
-        personId: person.id,
-        date,
-        activity: busy.activity,
-        workMinutes: 0,
-        note: busy.note?.trim() || `${planBusyLabels[busy.activity as keyof typeof planBusyLabels] ?? busy.activity} · месячный план`,
-        segments: [],
-      }];
-    }
-    const dayAssignments = assignments.filter((assignment) =>
-      assignment.personId === person.id && assignment.date === date);
-    if (dayAssignments.length) {
-      return dayAssignments.map((assignment) => {
-        const activity = assignment.activity === "standby" ? "standby" : "flight";
-        const aircraftType = aircraftTypeForNumber(assignment.aircraft, aircraftNumbersByType);
-        return {
-          id: `plan-assignment-${assignment.id ?? assignment.aircraft}-${person.id}-${date}`,
-          personId: person.id,
-          date,
-          activity,
-          workMinutes: 0,
-          note: `Месячный план · ${assignment.aircraft} · ${planRoleLabels[assignment.role]}`,
-          segments: activity === "flight" ? [{
-            id: `plan-segment-${assignment.id ?? assignment.aircraft}-${date}`,
-            aircraft: assignment.aircraft,
-            aircraftType,
-            seat: planRoleLabels[assignment.role],
-            purpose: "План",
-            flightMinutes: 0,
-            nightMinutes: 0,
-          }] : [],
-        };
-      });
-    }
-    const automaticActivity = automaticPlanActivities.get(
-      automaticPlanActivityKey(person.id, date),
-    ) ?? "dayoff";
-    return [{
-      id: `automatic-${automaticActivity}-${person.id}-${date}`,
-      personId: person.id,
-      date,
-      activity: automaticActivity,
-      workMinutes: 0,
-      note: automaticActivity === "dayoff"
-        ? "Автоматически: выходной после 6 рабочих дней подряд"
-        : "Автоматически: ожидание полёта, сотрудник не назначен",
-      segments: [],
-    }];
-  }));
 }
 
 export function buildEmploymentReport(
@@ -781,23 +701,19 @@ export function buildEmploymentReport(
   shifts: FlightReportShift[],
   personId: string | null = null,
   logoDataUrl?: string,
-  assignments: EmploymentPlanAssignment[] = [],
-  busyEntries: EmploymentPlanBusyEntry[] = [],
+  _assignments: EmploymentPlanAssignment[] = [],
+  _busyEntries: EmploymentPlanBusyEntry[] = [],
 ): TDocumentDefinitions {
+  // Retain legacy call signatures, but never project plans into factual reports.
+  void _assignments;
+  void _busyEntries;
   const periodShifts = shifts.filter((shift) => shift.date >= dateFrom && shift.date <= dateTo);
-  const peopleWithEntries = new Set([
-    ...periodShifts.map((shift) => shift.personId),
-    ...assignments.filter((item) => item.date >= dateFrom && item.date <= dateTo).map((item) => item.personId),
-    ...busyEntries.filter((item) => item.dateFrom <= dateTo && item.dateTo >= dateFrom).map((item) => item.personId),
-  ]);
+  const peopleWithEntries = new Set(periodShifts.map((shift) => shift.personId));
   const includedPeople = people
     .filter((person) => personId ? person.id === personId : person.active || peopleWithEntries.has(person.id))
     .sort((left, right) => left.name.localeCompare(right.name, "ru-RU"));
   const dates = datesBetween(dateFrom, dateTo);
-  const reportShifts = [
-    ...periodShifts,
-    ...plannedEmploymentFallback(includedPeople, dates, periodShifts, assignments, busyEntries, shifts),
-  ];
+  const reportShifts = periodShifts;
   const content: Content[] = reportHeader("Отчёт о занятости", dateFrom, dateTo, logoDataUrl);
   if (!includedPeople.length) content.push({ text: "В составе нет сотрудников для формирования отчёта.", style: "empty" });
   includedPeople.forEach((person, index) => content.push(employmentPersonSection(person, dates, reportShifts, index > 0)));

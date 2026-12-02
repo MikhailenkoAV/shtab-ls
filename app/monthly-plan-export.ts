@@ -1,3 +1,4 @@
+import type { MonthlyAutoPlan } from "./monthly-auto-plan-rules.ts";
 import { aircraftNumbersByType, aircraftNumbersMap } from "./aircraft-rules.ts";
 import type { AircraftConfig } from "./aircraft-rules.ts";
 import {
@@ -63,6 +64,7 @@ export function buildMonthlyPlanMatrix(
   assignments: PlanAssignment[],
   busyEntries: PlanBusyEntry[],
   fleet?: AircraftConfig[],
+  autoPlan?: MonthlyAutoPlan,
 ): MonthlyPlanMatrix {
   const numbersByType = fleet ? aircraftNumbersMap(fleet) : aircraftNumbersByType;
   const aircraftNumbers = fleet
@@ -71,7 +73,7 @@ export function buildMonthlyPlanMatrix(
   const dates = monthDates(month);
   const planPeople = monthlyPlanPeople(people, month, assignments, busyEntries, shifts);
   const planPersonIds = new Set(planPeople.map((person) => person.id));
-  const planAssignments = assignments.filter((item) =>
+  const planAssignments = (autoPlan?.assignments ?? assignments).filter((item) =>
     planPersonIds.has(item.personId) && aircraftNumbers.includes(item.aircraft));
   const planBusyEntries = busyEntries.filter((item) =>
     planPersonIds.has(item.personId)
@@ -80,13 +82,7 @@ export function buildMonthlyPlanMatrix(
   const planShifts = shifts.filter((shift) => planPersonIds.has(shift.personId));
   const peopleById = new Map(planPeople.map((person) => [person.id, person]));
   const actualBusy = planShifts.filter((shift) => shift.activity !== "flight");
-  const automaticPlanActivities = buildAutomaticPlanActivityMap(
-    planPeople,
-    dates,
-    planAssignments,
-    planBusyEntries,
-    planShifts,
-  );
+  const automaticPlanActivities = autoPlan?.activities.size ? autoPlan.activities : buildAutomaticPlanActivityMap(planPeople, dates, planAssignments, planBusyEntries, planShifts);
   const rows: MonthlyPlanMatrixRow[] = aircraftNumbers.flatMap((aircraft) =>
     (["primary", "reserve"] as PlanRole[]).map((role) => ({
       kind: "assignment" as const,
@@ -95,10 +91,11 @@ export function buildMonthlyPlanMatrix(
       aircraftType: aircraftTypeForNumber(aircraft, numbersByType),
       role,
       cells: dates.map((date) => {
-        const assignment = planAssignments.find((item) =>
-          item.date === date && item.aircraft === aircraft && item.role === role);
-        const person = assignment ? peopleById.get(assignment.personId) : undefined;
-        return person ? planPersonShortName(person.name) : "";
+        return planAssignments.filter(item=>item.date===date&&item.aircraft===aircraft&&item.role===role).map(assignment=>{
+          const person=peopleById.get(assignment.personId);if(!person)return "";
+          const source=autoPlan?.assignments.find(a=>a.id===assignment.id)?.source;
+          return `${source==="actual"?"Факт: ":source==="automatic"?"Авто: ":""}${planPersonShortName(person.name)}`;
+        }).filter(Boolean).join("\n");
       }),
     })));
   const addBusyRow = (activity: PlanBusyActivity) => {
@@ -109,7 +106,7 @@ export function buildMonthlyPlanMatrix(
       cells: dates.map((date) => {
         const personIds = new Set([
           ...planBusyEntries
-            .filter((entry) => entry.activity === activity && dateInPlanEntry(date, entry))
+            .filter((entry) => entry.activity === activity && dateInPlanEntry(date, entry) && !planShifts.some(s=>s.personId===entry.personId&&s.date.slice(0,10)===date))
             .map((entry) => entry.personId),
           ...actualBusy
             .filter((entry) => entry.activity === activity && entry.date === date)
@@ -138,10 +135,11 @@ export async function downloadMonthlyPlanExcel(
   assignments: PlanAssignment[],
   busyEntries: PlanBusyEntry[],
   fleet?: AircraftConfig[],
+  autoPlan?: MonthlyAutoPlan,
 ) {
   const XLSXModule = await import("xlsx-js-style");
   const XLSX = XLSXModule.default ?? XLSXModule;
-  const matrix = buildMonthlyPlanMatrix(month, people, shifts, assignments, busyEntries, fleet);
+  const matrix = buildMonthlyPlanMatrix(month, people, shifts, assignments, busyEntries, fleet, autoPlan);
   const aircraftNumbers = [...new Set(matrix.rows.filter((row) => row.kind === "assignment").map((row) => row.aircraft).filter(Boolean))];
   const tableRows = matrix.rows.map((row) => [
     row.kind === "assignment" ? `${row.aircraft}\n${row.aircraftType}` : row.label,

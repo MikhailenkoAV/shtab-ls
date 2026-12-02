@@ -65,10 +65,10 @@ test('flight report combines board numbers, retains separate purpose and chair, 
   assert.doesNotMatch(JSON.stringify(report),/RA-04186|RA-04359|Бортовой №/);
 });
 
-test('archived staff with only planned assignments or leave appear in the overall period report', () => {
+test('archived staff with only planned assignments or leave are absent from factual employment reports', () => {
   for(const [assignments,busy] of [[[{id:'a',personId:'p',date:'2026-10-04',aircraft:'RA-04186',role:'primary'}],[]],[[],[{id:'b',personId:'p',dateFrom:'2026-10-01',dateTo:'2026-10-05',activity:'vacation',note:''}]]]) {
     const report=buildEmploymentReport('2026-10-01','2026-10-31',[{...person,active:false}],[],null,undefined,assignments,busy);
-    assert.match(JSON.stringify(report),/Тестовый Пилот/);
+    assert.doesNotMatch(JSON.stringify(report),/Тестовый Пилот/);
   }
 });
 
