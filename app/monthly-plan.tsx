@@ -25,9 +25,11 @@ import {
   PlanRole,
 } from "./monthly-plan-rules";
 import { downloadMonthlyPlanExcel } from "./monthly-plan-export";
+import { buildMonthlyAutoPlan, normalizeAutoPlanOptions } from "./monthly-auto-plan-rules";
+import type { AutoPlanOptions, AutoPlanEligibility, AutoPlanPerson, AutoPlanShift } from "./monthly-auto-plan-rules";
 import { readinessForOperator } from "./readiness-rules";
 
-type PlanPerson = {
+type PlanPerson = AutoPlanPerson & {
   id: string;
   name: string;
   aircraftTypes: string[];
@@ -38,7 +40,7 @@ type PlanPerson = {
   readiness?: import("./readiness-rules").EmployeeReadiness;
 };
 
-type PlanShift = ActualBusyInput;
+type PlanShift = AutoPlanShift;
 
 export type PlanEditRequest =
   | { kind: "assignment"; id: string }
@@ -87,10 +89,16 @@ export function MonthlyPlanView({
   onDeleteBusy,
   onNotify,
   editRequest,
+  autoOptions,
+  onAutoOptionsChange,
+  eligibility,
   onEditRequestHandled,
 }: {
   people: PlanPerson[];
   shifts: PlanShift[];
+  autoOptions: AutoPlanOptions;
+  onAutoOptionsChange: (options: AutoPlanOptions) => void;
+  eligibility: AutoPlanEligibility;
   assignments: PlanAssignment[];
   busyEntries: PlanBusyEntry[];
   fleet: AircraftConfig[];
@@ -134,11 +142,14 @@ export function MonthlyPlanView({
     && item.activity !== "ground_training"), [busyEntries, planPersonIds]);
   const planShifts = useMemo(() => shifts.filter((item) => planPersonIds.has(item.personId)), [shifts, planPersonIds]);
   const automaticPlanActivities = useMemo(
-    () => buildAutomaticPlanActivityMap(planPeople, dates, planAssignments, planBusyEntries, planShifts),
-    [planPeople, dates, planAssignments, planBusyEntries, planShifts],
+    () => autoOptions.enabled ? new Map<string, "standby" | "dayoff">() : buildAutomaticPlanActivityMap(planPeople, dates, planAssignments, planBusyEntries, planShifts),
+    [planPeople, dates, planAssignments, planBusyEntries, planShifts, autoOptions.enabled],
   );
+  const autoPlan = useMemo(() => buildMonthlyAutoPlan(month, people, fleet, shifts, assignments, busyEntries, autoOptions, eligibility), [month,people,fleet,shifts,assignments,busyEntries,autoOptions,eligibility]);
+  const effectiveAssignments = autoPlan.assignments;
+  const effectiveActivities = autoOptions.enabled ? autoPlan.activities : automaticPlanActivities;
   const actualBusy = useMemo(() => planShifts.filter((shift) => shift.activity !== "flight"), [planShifts]);
-  const monthAssignments = planAssignments.filter((assignment) => assignment.date.startsWith(month));
+  const monthAssignments = effectiveAssignments.filter((assignment) => assignment.date.startsWith(month));
   const monthBusyEntries = dates.length
     ? planBusyEntries.filter((entry) => entry.dateFrom <= dates.at(-1)! && entry.dateTo >= dates[0])
     : [];
@@ -156,7 +167,7 @@ export function MonthlyPlanView({
   async function exportPlan() {
     setExporting(true);
     try {
-      await downloadMonthlyPlanExcel(month, people, shifts, assignments, busyEntries, fleet);
+      await downloadMonthlyPlanExcel(month, people, shifts, assignments, busyEntries, fleet, autoPlan);
       onNotify("Месячный план сохранён в Excel");
     } catch {
       onNotify("Не удалось сформировать Excel");
@@ -178,6 +189,14 @@ export function MonthlyPlanView({
           <button type="button" className="primary-button" onClick={() => setEmploymentModal(true)}>+ Запись занятости</button>
         </div>
       </div>
+      <div className="auto-plan-settings">
+        <label><input type="checkbox" checked={autoOptions.enabled} onChange={e=>onAutoOptionsChange({...autoOptions,enabled:e.target.checked})} /> Автозаполнение основного и резерва</label>
+        <label>Начало расчётного дня<input type="time" value={autoOptions.start} onChange={e=>onAutoOptionsChange(normalizeAutoPlanOptions({...autoOptions,start:e.target.value}))} /></label>
+        <label>Рабочих часов<input type="number" min="1" max="12" step="0.5" value={autoOptions.workMinutes/60} onChange={e=>onAutoOptionsChange(normalizeAutoPlanOptions({...autoOptions,workMinutes:Number(e.target.value)*60}))} /></label>
+        <label><input type="checkbox" checked={autoOptions.night} onChange={e=>onAutoOptionsChange({...autoOptions,night:e.target.checked})} /> Нужен ночной допуск</label>
+      </div>
+      <p className="report-scope-note">Факт заменяет план. Ручные назначения закреплены; автоматические пересчитываются по допускам, документам, занятости и отдыху. Расчётные дни отдыха распределены по циклу 6/2. Автоплан не создаёт фактических смен; время дня выше используется только для проверки планового отдыха.</p>
+      {autoOptions.enabled && autoPlan.vacancies.length>0 && <details className="auto-plan-vacancies"><summary>Не заполнено мест: {autoPlan.vacancies.length}</summary>{autoPlan.vacancies.map(v=><p key={`${v.date}:${v.aircraft}:${v.role}`}><strong>{v.date} — {v.aircraft}, {planRoleLabels[v.role]}</strong>: {v.reason}</p>)}</details>}
       <div className="plan-summary">
         <strong>{monthLabel(month)}</strong>
         <span>Назначений: {monthAssignments.length}</span>
@@ -199,10 +218,11 @@ export function MonthlyPlanView({
                 {roleIndex === 0 && <th className="plan-aircraft-name" rowSpan={2}><strong>{aircraft}</strong><span>{aircraftType}</span></th>}
                 <th className="plan-role-name">{planRoleLabels[role]}</th>
                 {dates.map((date) => {
-                  const current = planAssignments.find((item) => item.date === date && item.aircraft === aircraft && item.role === role);
-                  const person = planPeople.find((item) => item.id === current?.personId);
+                  const current = effectiveAssignments.filter(item=>item.date===date&&item.aircraft===aircraft&&item.role===role);
+                  const source = current.some(a=>a.source==="actual")?"actual":current.some(a=>a.source==="manual")?"manual":"automatic";
+                  const names=current.map(a=>planPeople.find(p=>p.id===a.personId)).filter((p):p is PlanPerson=>Boolean(p)).map(p=>planPersonShortName(p.name));
                   const weekend = dayMeta(date).weekend;
-                  return <td className={weekend ? "weekend" : ""} key={date}><button type="button" className={current ? "filled" : ""} onClick={() => setAssignmentCell({ date, aircraft, role })}>{person ? planPersonShortName(person.name) : "+"}</button></td>;
+                  return <td className={weekend ? "weekend" : ""} key={date}><button type="button" data-date={date} data-aircraft={aircraft} data-role={role} data-person-ids={current.map(a=>a.personId).join(",")} className={current.length ? `filled plan-source-${source}` : ""} title={current.length ? source==="actual"?`${names.join(", ")} — фактическая смена, изменение через журнал`:source==="manual"?"Ручное назначение":"Автоматическое назначение: нажмите, чтобы закрепить вручную" : autoPlan.vacancies.find(v=>v.date===date&&v.aircraft===aircraft&&v.role===role)?.reason} onClick={() => source==="actual"&&current.length ? onNotify("Фактический экипаж изменяется в журнале смен") : setAssignmentCell({ date, aircraft, role })}>{names.length ? names.join(", ") : "+"}</button></td>;
                 })}
               </tr>;
             }))}
@@ -210,11 +230,11 @@ export function MonthlyPlanView({
             {planBusyActivities.map((activity) => <tr className={`plan-busy-row ${activity}`} key={activity}>
               <th className="plan-busy-name" colSpan={2}>{planBusyLabels[activity]}</th>
               {dates.map((date) => {
-                const planned = planBusyEntries.filter((entry) => entry.activity === activity && dateInPlanEntry(date, entry));
+                const planned = planBusyEntries.filter((entry) => entry.activity === activity && dateInPlanEntry(date, entry) && !planShifts.some(s=>s.personId===entry.personId&&s.date.slice(0,10)===date));
                 const actual = actualBusy.filter((entry) => entry.activity === activity && entry.date === date);
                 const automaticDayOffs = activity === "dayoff"
                   ? planPeople
-                    .filter((person) => automaticPlanActivities.get(automaticPlanActivityKey(person.id, date)) === "dayoff")
+                    .filter((person) => effectiveActivities.get(automaticPlanActivityKey(person.id, date)) === "dayoff")
                     .map((person) => person.id)
                   : [];
                 const uniquePeople = [...new Set([
@@ -250,16 +270,17 @@ export function MonthlyPlanView({
           </tbody>
         </table>
       </div>
-      <div className="plan-legend"><span><i className="primary" />Основной экипаж</span><span><i className="reserve" />Резерв</span><span><i className="busy" />После 6 рабочих дней автоматически отмечается выходной</span><span>«+» в нижней части — добавить или изменить занятость</span></div>
+      <div className="plan-legend"><span><i className="primary" />Основной экипаж</span><span><i className="reserve" />Резерв</span><span><i className="busy" />Автоматический отдых</span><span><i className="auto" />Авто</span><span><i className="actual" />Факт</span><span><i className="manual" />Ручное</span><span>«+» в нижней части — добавить или изменить занятость</span></div>
     </section>
     {assignmentCell && <AssignmentModal
       cell={assignmentCell}
       assignment={assignment}
+      suggestedAssignment={autoPlan.assignments.find(a=>a.date===assignmentCell.date&&a.aircraft===assignmentCell.aircraft&&a.role===assignmentCell.role&&a.source==="automatic")}
       people={planPeople}
       numbersByType={numbersByType}
       defaultOperator={fleet.find((aircraft) => aircraft.number === assignmentCell.aircraft)?.operator ?? "АОН"}
-      assignments={planAssignments}
-      busyEntries={planBusyEntries}
+      assignments={assignments}
+      busyEntries={busyEntries}
       actualBusy={planShifts}
       onClose={() => setAssignmentCell(null)}
       onSave={(personId, operator) => {
@@ -274,8 +295,8 @@ export function MonthlyPlanView({
       initialActivity={busyModal === "new" ? busyDraft?.activity : undefined}
       initialDate={busyModal === "new" ? busyDraft?.date : undefined}
       month={month}
-      assignments={planAssignments}
-      busyEntries={planBusyEntries}
+      assignments={assignments}
+      busyEntries={busyEntries}
       actualBusy={planShifts}
       onClose={() => { setBusyModal(null); setBusyDraft(null); }}
       onSave={(entry) => { onSaveBusy(entry); setBusyModal(null); setBusyDraft(null); }}
@@ -286,8 +307,8 @@ export function MonthlyPlanView({
       numbersByType={numbersByType}
       operatorByAircraft={Object.fromEntries(fleet.map((aircraft) => [aircraft.number, aircraft.operator]))}
       month={month}
-      assignments={planAssignments}
-      busyEntries={planBusyEntries}
+      assignments={assignments}
+      busyEntries={busyEntries}
       actualBusy={planShifts}
       onClose={() => setEmploymentModal(false)}
       onSaveAssignments={(items) => {
@@ -305,6 +326,7 @@ export function MonthlyPlanView({
 function AssignmentModal({
   cell,
   assignment,
+  suggestedAssignment,
   people,
   numbersByType,
   defaultOperator,
@@ -317,6 +339,7 @@ function AssignmentModal({
 }: {
   cell: { date: string; aircraft: string; role: PlanRole };
   assignment?: PlanAssignment;
+  suggestedAssignment?: PlanAssignment;
   people: PlanPerson[];
   numbersByType: Readonly<Record<string, readonly string[]>>;
   defaultOperator: "КВП" | "АОН" | "АР";
@@ -328,10 +351,10 @@ function AssignmentModal({
   onDelete?: () => void;
 }) {
   const aircraftType = aircraftTypeForNumber(cell.aircraft, numbersByType);
-  const [operator, setOperator] = useState<"КВП" | "АОН" | "АР">(assignment?.operator ?? defaultOperator);
+  const [operator, setOperator] = useState<"КВП" | "АОН" | "АР">(assignment?.operator ?? suggestedAssignment?.operator ?? defaultOperator);
   const qualifiedPeople = availablePeopleForAssignment(people, assignments, busyEntries, actualBusy, cell.date, aircraftType, cell.aircraft, assignment?.id);
   const availablePeople = qualifiedPeople.filter((person) => readinessForOperator(person.readiness, operator, aircraftType)?.status !== "not_allowed");
-  const [personId, setPersonId] = useState(assignment?.personId ?? "");
+  const [personId, setPersonId] = useState(assignment?.personId ?? suggestedAssignment?.personId ?? "");
   const selectedPersonId = availablePeople.some((person) => person.id === personId) ? personId : "";
 
   return <PlanModal title="Назначение на борт" subtitle={`${cell.aircraft} · ${aircraftType} · ${planRoleLabels[cell.role]} · ${new Intl.DateTimeFormat("ru-RU").format(new Date(`${cell.date}T12:00:00`))}`} onClose={onClose}>

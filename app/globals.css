@@ -1286,3 +1286,15 @@ td strong { color: #314956; }
   .header-status { display: flex; min-width: 0; justify-self: end; }
   .header-status > div { min-width: 0; }
 }
+
+.auto-plan-settings { display:flex; flex-wrap:wrap; align-items:center; gap:14px; padding:16px 20px; border-bottom:1px solid var(--line); background:#f3f8f8; }
+.auto-plan-settings label { display:flex; align-items:center; gap:7px; color:var(--ink); font-size:13px; }
+.auto-plan-settings input[type=time], .auto-plan-settings input[type=number] { width:92px; min-height:36px; border:1px solid var(--line); border-radius:6px; padding:5px; background:white; }
+.auto-plan-vacancies { margin:12px 20px; padding:10px 12px; border:1px solid #e8cd93; border-radius:8px; background:var(--amber-soft); }
+.auto-plan-vacancies summary { cursor:pointer; font-weight:700; }
+.auto-plan-vacancies p { margin:8px 0; font-size:12px; }
+.plan-table button.plan-source-actual { background:#e2f1e7; color:#215d3f; box-shadow:inset 3px 0 #317a5f; }
+.plan-table button.plan-source-automatic { background:#edf6fb; color:#285c78; border-style:dashed; }
+.plan-table button.plan-source-manual { box-shadow:inset 3px 0 #0d8d82; }
+.plan-legend i.auto { background:#c7e4f4; }.plan-legend i.actual { background:#8bc49e; }.plan-legend i.manual { background:#0d8d82; }
+.plan-table button.plan-source-actual { max-width:180px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }

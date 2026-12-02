@@ -16,6 +16,7 @@ export type TrashEntry = {
 };
 
 export const sectionLabels: Record<string, string> = {
+  autoPlanOptions: "Автопланирование",
   people: "Сотрудники",
   shifts: "Полётные смены",
   certifications: "Личные дела",
