@@ -71,6 +71,8 @@ const displayDate = (value: string) => value
   : "—";
 
 export function DocumentationView({
+  initialTab = "registry",
+  onBackToReports,
   people,
   certifications,
   shifts,
@@ -90,6 +92,8 @@ export function DocumentationView({
   onDeleteAircraftDocument,
   onNotify,
 }: {
+  initialTab?: "registry" | "forms";
+  onBackToReports?: () => void;
   people: DocumentationPerson[];
   certifications: DocumentationCertification[];
   shifts: FlightBookShiftRef[];
@@ -113,7 +117,7 @@ export function DocumentationView({
     () => people.filter((person) => person.active).sort((left, right) => left.name.localeCompare(right.name, "ru-RU")),
     [people],
   );
-  const [tab, setTab] = useState<DocumentationTab>("registry");
+  const [tab, setTab] = useState<DocumentationTab>(initialTab);
   const [formKind, setFormKind] = useState<FormKind>("training");
   const [registryKind, setRegistryKind] = useState<RegistrySection>("order");
   const [registryQuery, setRegistryQuery] = useState("");
@@ -250,11 +254,12 @@ export function DocumentationView({
   }
 
   return <section className="documentation-layout">
+    {onBackToReports && <button type="button" className="section-back secondary-button" onClick={onBackToReports}>‹ К отчётам</button>}
     <article className="panel documentation-intro"><div><p className="eyebrow">Документы лётной службы</p><h2>Документационный контур</h2><p>Реестр перенесён из вашей рабочей книги. Формы заполняются из личных дел, а незаполненные поля можно исправить прямо перед выгрузкой.</p></div><span>Локальная база</span></article>
     <nav className="documentation-tabs panel" aria-label="Разделы документации">
       <button className={tab === "registry" ? "active" : ""} onClick={() => setTab("registry")}><strong>Реестр</strong><small>{registry.length} записей</small></button>
       {SHOW_AIRCRAFT_DOCUMENTS && <button className={tab === "aircraft" ? "active" : ""} onClick={() => setTab("aircraft")}><strong>Судовая документация</strong><small>КВП и АОН</small></button>}
-      <button className={tab === "forms" ? "active" : ""} onClick={() => setTab("forms")}><strong>Формирование</strong><small>Word и PDF</small></button>
+      <button className={tab === "forms" ? "active" : ""} onClick={() => setTab("forms")}><strong>Формы и шаблоны</strong><small>Word и PDF</small></button>
       <button className={tab === "references" ? "active" : ""} onClick={() => setTab("references")}><strong>Справочники</strong><small>АУЦ и программы</small></button>
     </nav>
 
@@ -268,8 +273,8 @@ export function DocumentationView({
         <button className={registryKind === "medicalReferral" ? "active" : ""} onClick={() => setRegistryKind("medicalReferral")}><span>Медицинские направления</span><i>{medicalReferrals.length}</i></button>
       </div>
       <div className="records-toolbar registry-toolbar">
-        <input value={registryQuery} onChange={(event) => setRegistryQuery(event.target.value)} placeholder="Поиск по номеру или содержанию…" />
-        <select value={registryYear} onChange={(event) => setRegistryYear(event.target.value)}><option value="">Все годы</option>{years.map((year) => <option key={year}>{year}</option>)}</select>
+        <input aria-label="Поиск по реестру документов" type="search" value={registryQuery} onChange={(event) => setRegistryQuery(event.target.value)} placeholder="Поиск по номеру или содержанию…" />
+        <select aria-label="Год записи в реестре" value={registryYear} onChange={(event) => setRegistryYear(event.target.value)}><option value="">Все годы</option>{years.map((year) => <option key={year}>{year}</option>)}</select>
       </div>
       {registryKind === "medicalReferral" ? <MedicalReferralTable records={medicalReferrals} query={registryQuery} year={registryYear} onEdit={setMedicalEditing} /> : !visibleRegistry.length ? <div className="panel-empty tall">Записи по выбранному фильтру не найдены.</div> : <div className="table-scroll"><table className="registry-table"><thead><tr><th>Номер</th><th>Дата</th><th>Содержание</th><th /></tr></thead><tbody>{visibleRegistry.map((record) =>
         <tr key={record.id}><td><strong>{record.number || "—"}</strong></td><td>{displayDate(record.date)}</td><td className="note-cell">{record.subject || "—"}</td><td><button className="row-action" onClick={() => setRegistryEditing(record)}>Изменить</button></td></tr>)}</tbody></table></div>}

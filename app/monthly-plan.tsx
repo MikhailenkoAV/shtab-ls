@@ -28,6 +28,7 @@ import { downloadMonthlyPlanExcel } from "./monthly-plan-export";
 import { buildMonthlyAutoPlan, normalizeAutoPlanOptions } from "./monthly-auto-plan-rules";
 import type { AutoPlanOptions, AutoPlanEligibility, AutoPlanPerson, AutoPlanShift } from "./monthly-auto-plan-rules";
 import { readinessForOperator } from "./readiness-rules";
+import { defaultPlanDisplay, PlanDisplay, shownPlanDate } from "./plan-display";
 
 type PlanPerson = AutoPlanPerson & {
   id: string;
@@ -44,7 +45,8 @@ type PlanShift = AutoPlanShift;
 
 export type PlanEditRequest =
   | { kind: "assignment"; id: string }
-  | { kind: "busy"; id: string };
+  | { kind: "busy"; id: string }
+  | { kind: "cell"; date: string; aircraft: string; role: PlanRole };
 
 const uid = () => globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 
@@ -76,6 +78,11 @@ function dayMeta(date: string) {
 }
 
 export function MonthlyPlanView({
+  selectedMonth,
+  onMonthChange,
+  initialDate,
+  onDateChange,
+  onOpenFact,
   people,
   shifts,
   assignments,
@@ -94,6 +101,11 @@ export function MonthlyPlanView({
   eligibility,
   onEditRequestHandled,
 }: {
+  selectedMonth?: string;
+  onMonthChange?: (month: string) => void;
+  initialDate?: string;
+  onDateChange?: (date: string) => void;
+  onOpenFact?: () => void;
   people: PlanPerson[];
   shifts: PlanShift[];
   autoOptions: AutoPlanOptions;
@@ -118,17 +130,24 @@ export function MonthlyPlanView({
   const requestedBusy = editRequest?.kind === "busy"
     ? busyEntries.find((item) => item.id === editRequest.id)
     : undefined;
-  const [month, setMonth] = useState(requestedAssignment?.date.slice(0, 7) ?? requestedBusy?.dateFrom.slice(0, 7) ?? localMonth);
+  const requestedCell = editRequest?.kind === "cell" ? editRequest : undefined;
+  const entryDate = requestedCell?.date ?? requestedAssignment?.date ?? requestedBusy?.dateFrom;
+  const [month, setViewMonth] = useState(entryDate?.slice(0, 7) ?? selectedMonth ?? localMonth);
+  function setMonth(next: string) { setViewMonth(next); onMonthChange?.(next); }
+  const [displayMode, setDisplayMode] = useState(defaultPlanDisplay);
+  const [selectedDate, setSelectedDate] = useState(entryDate ?? initialDate ?? "");
   const [assignmentCell, setAssignmentCell] = useState<{ date: string; aircraft: string; role: PlanRole } | null>(
     requestedAssignment
       ? { date: requestedAssignment.date, aircraft: requestedAssignment.aircraft, role: requestedAssignment.role }
-      : null,
+      : requestedCell ? { date: requestedCell.date, aircraft: requestedCell.aircraft, role: requestedCell.role } : null,
   );
   const [busyModal, setBusyModal] = useState<PlanBusyEntry | "new" | null>(requestedBusy ?? null);
   const [busyDraft, setBusyDraft] = useState<{ activity: PlanBusyActivity; date: string } | null>(null);
   const [employmentModal, setEmploymentModal] = useState(false);
   const [exporting, setExporting] = useState(false);
   const dates = useMemo(() => monthDates(month), [month]);
+  const shownDate = shownPlanDate(dates, selectedDate);
+  const displayDates = displayMode === "day" ? dates.filter((date) => date === shownDate) : dates;
   const planningFleet = useMemo(() => fleet.filter((aircraft) => aircraft.monthlyPlanEnabled), [fleet]);
   const numbersByType = useMemo(() => aircraftNumbersMap(planningFleet), [planningFleet]);
   const aircraftNumbers = useMemo(() => planningFleet.map((aircraft) => aircraft.number), [planningFleet]);
@@ -162,8 +181,9 @@ export function MonthlyPlanView({
   ]).size;
   useEffect(() => {
     if (!editRequest) return;
+    if (entryDate) onMonthChange?.(entryDate.slice(0, 7));
     onEditRequestHandled?.();
-  }, [editRequest, onEditRequestHandled]);
+  }, [editRequest, entryDate, onEditRequestHandled, onMonthChange]);
   async function exportPlan() {
     setExporting(true);
     try {
@@ -181,21 +201,23 @@ export function MonthlyPlanView({
       <div className="panel-heading plan-heading">
         <div><p className="eyebrow">Планирование</p><h2>Месячный план лётного состава</h2></div>
         <div className="plan-heading-actions">
-          <button type="button" className="secondary-button" onClick={() => setMonth(shiftMonth(month, -1))}>←</button>
+          <button type="button" className="secondary-button" aria-label="Предыдущий месяц" onClick={() => setMonth(shiftMonth(month, -1))}>←</button>
           <label className="plan-month-picker"><span>Месяц</span><input type="month" value={month} onChange={(event) => setMonth(event.target.value || localMonth())} /></label>
-          <button type="button" className="secondary-button" onClick={() => setMonth(shiftMonth(month, 1))}>→</button>
+          <button type="button" className="secondary-button" aria-label="Следующий месяц" onClick={() => setMonth(shiftMonth(month, 1))}>→</button>
           <button type="button" className="secondary-button" onClick={() => setMonth(localMonth())}>Текущий месяц</button>
-          <button type="button" className="secondary-button plan-export-button" disabled={exporting} onClick={exportPlan}>{exporting ? "Excel…" : "Выгрузить в Excel"}</button>
+          <button type="button" className="secondary-button plan-export-button" disabled={exporting} onClick={exportPlan}>{exporting ? "Excel…" : "Excel за месяц"}</button>
           <button type="button" className="primary-button" onClick={() => setEmploymentModal(true)}>+ Запись занятости</button>
         </div>
       </div>
-      <div className="auto-plan-settings">
+      <div className="plan-context-link"><strong>План назначения</strong>{onOpenFact && <button type="button" className="link-button" onClick={onOpenFact}>Фактический план</button>}</div>
+      <PlanDisplay mode={displayMode} onMode={setDisplayMode} selected={shownDate} dates={dates} onDate={(date) => { setSelectedDate(date); onDateChange?.(date); }} />
+      <details className="workspace-disclosure auto-plan-disclosure"><summary>Настройки автоплана · {autoOptions.enabled ? "включён" : "выключен"}{autoOptions.night ? " · нужен ночной допуск" : ""}</summary><div className="auto-plan-settings">
         <label><input type="checkbox" checked={autoOptions.enabled} onChange={e=>onAutoOptionsChange({...autoOptions,enabled:e.target.checked})} /> Автозаполнение основного и резерва</label>
         <label>Начало расчётного дня<input type="time" value={autoOptions.start} onChange={e=>onAutoOptionsChange(normalizeAutoPlanOptions({...autoOptions,start:e.target.value}))} /></label>
         <label>Рабочих часов<input type="number" min="1" max="12" step="0.5" value={autoOptions.workMinutes/60} onChange={e=>onAutoOptionsChange(normalizeAutoPlanOptions({...autoOptions,workMinutes:Number(e.target.value)*60}))} /></label>
         <label><input type="checkbox" checked={autoOptions.night} onChange={e=>onAutoOptionsChange({...autoOptions,night:e.target.checked})} /> Нужен ночной допуск</label>
       </div>
-      <p className="report-scope-note">Факт заменяет план. Ручные назначения закреплены; автоматические пересчитываются по допускам, документам, занятости и отдыху. Расчётные дни отдыха распределены по циклу 6/2. Автоплан не создаёт фактических смен; время дня выше используется только для проверки планового отдыха.</p>
+      <p className="report-scope-note">Факт заменяет план. Ручные назначения закреплены; автоматические пересчитываются по допускам, документам, занятости и отдыху. Расчётные дни отдыха распределены по циклу 6/2. Автоплан не создаёт фактических смен; время дня выше используется только для проверки планового отдыха.</p></details>
       {autoOptions.enabled && autoPlan.vacancies.length>0 && <details className="auto-plan-vacancies"><summary>Не заполнено мест: {autoPlan.vacancies.length}</summary>{autoPlan.vacancies.map(v=><p key={`${v.date}:${v.aircraft}:${v.role}`}><strong>{v.date} — {v.aircraft}, {planRoleLabels[v.role]}</strong>: {v.reason}</p>)}</details>}
       <div className="plan-summary">
         <strong>{monthLabel(month)}</strong>
@@ -204,12 +226,12 @@ export function MonthlyPlanView({
         <span>Нажмите ячейку «Основной» или «Резерв», чтобы назначить пилота.</span>
         {planPeople.some((person) => !person.active) && <span>Архивные сотрудники показаны только в сохранённых записях. Новые назначения для них недоступны.</span>}
       </div>
-      <p className="mobile-scroll-hint">Листайте план вправо и влево. Борт и роль экипажа закреплены.</p>
+      {displayMode === "month" && <p className="mobile-scroll-hint">Листайте план вправо и влево. Борт и роль экипажа закреплены.</p>}
       <div className="plan-table-scroll" tabIndex={0} role="region" aria-label="Месячный план: прокрутка по дням">
-        <table className="plan-table">
-          <thead><tr><th className="plan-aircraft-head">Борт</th><th className="plan-role-head">Экипаж</th>{dates.map((date) => {
+        <table className={`plan-table ${displayMode === "day" ? "plan-table-day" : ""}`}>
+          <thead><tr><th scope="col" className="plan-aircraft-head">Борт</th><th scope="col" className="plan-role-head">Экипаж</th>{displayDates.map((date) => {
             const meta = dayMeta(date);
-            return <th className={meta.weekend ? "weekend" : ""} key={date}><strong>{String(meta.day).padStart(2, "0")}</strong><span>{meta.weekday}</span></th>;
+            return <th scope="col" className={meta.weekend ? "weekend" : ""} key={date}><strong>{String(meta.day).padStart(2, "0")}</strong><span>{meta.weekday}</span></th>;
           })}</tr></thead>
           <tbody>
             {aircraftNumbers.flatMap((aircraft) => (["primary", "reserve"] as PlanRole[]).map((role, roleIndex) => {
@@ -217,19 +239,19 @@ export function MonthlyPlanView({
               return <tr className={`plan-aircraft-row ${role}`} key={`${aircraft}-${role}`}>
                 {roleIndex === 0 && <th className="plan-aircraft-name" rowSpan={2}><strong>{aircraft}</strong><span>{aircraftType}</span></th>}
                 <th className="plan-role-name">{planRoleLabels[role]}</th>
-                {dates.map((date) => {
+                {displayDates.map((date) => {
                   const current = effectiveAssignments.filter(item=>item.date===date&&item.aircraft===aircraft&&item.role===role);
                   const source = current.some(a=>a.source==="actual")?"actual":current.some(a=>a.source==="manual")?"manual":"automatic";
                   const names=current.map(a=>planPeople.find(p=>p.id===a.personId)).filter((p):p is PlanPerson=>Boolean(p)).map(p=>planPersonShortName(p.name));
                   const weekend = dayMeta(date).weekend;
-                  return <td className={weekend ? "weekend" : ""} key={date}><button type="button" data-date={date} data-aircraft={aircraft} data-role={role} data-person-ids={current.map(a=>a.personId).join(",")} className={current.length ? `filled plan-source-${source}` : ""} title={current.length ? source==="actual"?`${names.join(", ")} — фактическая смена, изменение через журнал`:source==="manual"?"Ручное назначение":"Автоматическое назначение: нажмите, чтобы закрепить вручную" : autoPlan.vacancies.find(v=>v.date===date&&v.aircraft===aircraft&&v.role===role)?.reason} onClick={() => source==="actual"&&current.length ? onNotify("Фактический экипаж изменяется в журнале смен") : setAssignmentCell({ date, aircraft, role })}>{names.length ? names.join(", ") : "+"}</button></td>;
+                  return <td className={weekend ? "weekend" : ""} key={date}><button type="button" data-date={date} data-aircraft={aircraft} data-role={role} aria-label={`${aircraft}, ${planRoleLabels[role]}, ${date}: ${names.length ? names.join(", ") : "не назначен"}`} data-person-ids={current.map(a=>a.personId).join(",")} className={current.length ? `filled plan-source-${source}` : ""} title={current.length ? source==="actual"?`${names.join(", ")} — фактическая смена, изменение через журнал`:source==="manual"?"Ручное назначение":"Автоматическое назначение: нажмите, чтобы закрепить вручную" : autoPlan.vacancies.find(v=>v.date===date&&v.aircraft===aircraft&&v.role===role)?.reason} onClick={() => source==="actual"&&current.length ? onNotify("Фактический экипаж изменяется в журнале смен") : setAssignmentCell({ date, aircraft, role })}>{names.length ? names.join(", ") : "+"}{current.length > 0 && <small className="plan-source-text">{source === "actual" ? "Факт" : source === "manual" ? "Ручное" : "Авто"}</small>}</button></td>;
                 })}
               </tr>;
             }))}
-            <tr className="plan-divider"><td colSpan={dates.length + 2}>Занятость вне полётного плана</td></tr>
+            <tr className="plan-divider"><td colSpan={displayDates.length + 2}>Занятость вне полётного плана</td></tr>
             {planBusyActivities.map((activity) => <tr className={`plan-busy-row ${activity}`} key={activity}>
               <th className="plan-busy-name" colSpan={2}>{planBusyLabels[activity]}</th>
-              {dates.map((date) => {
+              {displayDates.map((date) => {
                 const planned = planBusyEntries.filter((entry) => entry.activity === activity && dateInPlanEntry(date, entry) && !planShifts.some(s=>s.personId===entry.personId&&s.date.slice(0,10)===date));
                 const actual = actualBusy.filter((entry) => entry.activity === activity && entry.date === date);
                 const automaticDayOffs = activity === "dayoff"

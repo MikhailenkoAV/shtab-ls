@@ -9,9 +9,9 @@ import {
 } from "./control-journal-rules";
 
 const kindLabels: Record<ControlKind, string> = {
-  type: "Тип",
+  type: "На типе",
   night: "Ночь",
-  certification: "Контроль",
+  certification: "Замечания",
 };
 
 function localIsoDate(date: Date): string {
@@ -62,6 +62,7 @@ export function ControlJournalView({
       .includes(query.trim().toLocaleLowerCase("ru-RU"))), [alerts, query]);
 
   async function exportJournal() {
+    if (!dateFrom || !dateTo || dateTo < dateFrom) return;
     setExporting(true);
     try {
       await downloadControlJournalExcel(rows, dateFrom, dateTo);
@@ -74,18 +75,18 @@ export function ControlJournalView({
   }
 
   return <section className="panel control-journal-panel">
-    <div className="panel-heading control-journal-heading"><div><p className="eyebrow">Контроль сроков</p><h2>Контрольный журнал</h2></div><div className="control-export">
-      <label><span>Период с</span><input type="date" value={dateFrom} onChange={(event) => setDateFrom(event.target.value)} /></label>
-      <label><span>по</span><input type="date" value={dateTo} onChange={(event) => setDateTo(event.target.value)} /></label>
-      <button className="secondary-button" disabled={exporting} onClick={exportJournal}>{exporting ? "Формирую…" : "Выгрузить Excel"}</button>
-    </div></div>
+    <div className="panel-heading control-journal-heading"><div><p className="eyebrow">Контроль сроков</p><h2>Контрольный журнал</h2></div><details className="workspace-disclosure control-export-box"><summary>Выгрузить Excel</summary><div className="control-export">
+      <label><span>Выгрузка с</span><input type="date" value={dateFrom} onChange={(event) => setDateFrom(event.target.value)} /></label>
+      <label><span>Выгрузка по</span><input type="date" value={dateTo} onChange={(event) => setDateTo(event.target.value)} /></label>
+      <button className="secondary-button" disabled={exporting || !dateFrom || !dateTo || dateTo < dateFrom} onClick={exportJournal}>{exporting ? "Формирую…" : "Выгрузить Excel"}</button>
+    </div><small>Период влияет только на файл Excel, не на список ниже.</small></details></div>
     <div className="control-journal-tabs" role="tablist">{(["type", "night", "certification"] as ControlKind[]).map((item) =>
-      <button key={item} className={kind === item ? "active" : ""} onClick={() => { if (item !== kind) { setKind(item); setQuery(""); } }} role="tab" aria-selected={kind === item}><span>{kindLabels[item]}</span><i>{counts[item]}</i></button>)}</div>
+      <button key={item} className={kind === item ? "active" : ""} onClick={() => setKind(item)} role="tab" aria-selected={kind === item}><span>{kindLabels[item]}</span><i>{counts[item]}</i></button>)}</div>
     <div className="records-toolbar control-journal-toolbar">
       <input type="search" aria-label="Поиск в контрольном журнале" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Поиск по сотруднику, типу или документу…" />
       {query && <button type="button" className="secondary-button" onClick={() => setQuery("")}>Сбросить поиск</button>}
       <span className="control-attention-note">{kind === "certification"
-        ? "Все предупреждения полностью совпадают с разделом «Требует внимания» на главной"
+        ? "Здесь все предупреждения. На главной показаны сроки подготовок."
         : "Показаны допуски, по которым в базе уже есть опорная дата"}</span>
     </div>
     <div className="journal-summary" role="status">Показано строк: <strong>{kind === "certification" ? visibleAlerts.length : visible.length}</strong> из {counts[kind]}{query.trim() && " · применяется поиск"}</div>

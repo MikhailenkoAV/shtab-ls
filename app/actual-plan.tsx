@@ -1,4 +1,5 @@
 "use client";
+import { defaultPlanDisplay, PlanDisplay, shownPlanDate } from "./plan-display";
 
 import { useMemo, useState } from "react";
 import { downloadActualPlanExcel } from "./actual-plan-export";
@@ -85,28 +86,52 @@ function shiftTitle(shift: ActualPlanShift): string {
 }
 
 export function ActualPlanView({
+  selectedMonth,
+  onMonthChange,
+  initialDate,
+  onDateChange,
+  onOpenPlanned,
   people,
   shifts,
   onAdd,
   onEdit,
   onNotify,
 }: {
+  selectedMonth?: string;
+  onMonthChange?: (month: string) => void;
+  initialDate?: string;
+  onDateChange?: (date: string) => void;
+  onOpenPlanned?: () => void;
   people: ActualPlanPerson[];
   shifts: ActualPlanShift[];
   onAdd: (personId: string, date: string) => void;
   onEdit: (shift: ActualPlanShift) => void;
   onNotify: (message: string) => void;
 }) {
-  const [month, setMonth] = useState(currentMonth);
+  const [month, setViewMonth] = useState(selectedMonth ?? currentMonth);
+  function setMonth(next: string) { setViewMonth(next); onMonthChange?.(next); }
+  const [displayMode, setDisplayMode] = useState(defaultPlanDisplay);
+  const [selectedDate, setSelectedDate] = useState(initialDate ?? "");
   const [exporting, setExporting] = useState(false);
   const dates = useMemo(() => monthDates(month), [month]);
+  const shownDate = shownPlanDate(dates, selectedDate);
+  const displayDates = displayMode === "day" ? dates.filter((date) => date === shownDate) : dates;
   const includedPeople = useMemo(() => people
     .filter((person) => person.active || shifts.some((shift) => shift.personId === person.id && shift.date.startsWith(month)))
     .sort((left, right) => left.name.localeCompare(right.name, "ru-RU")), [month, people, shifts]);
   const monthShifts = useMemo(() => shifts
     .filter((shift) => shift.date.startsWith(month))
     .sort((left, right) => `${left.date}${left.start ?? ""}`.localeCompare(`${right.date}${right.start ?? ""}`)), [month, shifts]);
-  const occupiedDays = new Set(monthShifts.map((shift) => `${shift.personId}|${shift.date}`)).size;
+  const entriesByDay = useMemo(() => {
+    const result = new Map<string, ActualPlanShift[]>();
+    for (const shift of monthShifts) {
+      const key = `${shift.personId}|${shift.date}`;
+      const bucket = result.get(key);
+      if (bucket) bucket.push(shift); else result.set(key, [shift]);
+    }
+    return result;
+  }, [monthShifts]);
+  const occupiedDays = entriesByDay.size;
   async function exportPlan() {
     setExporting(true);
     try {
@@ -123,29 +148,31 @@ export function ActualPlanView({
     <div className="panel-heading actual-plan-heading">
       <div><p className="eyebrow">Фактическая занятость</p><h2>Фактический план лётного состава</h2></div>
       <div className="plan-heading-actions">
-        <button type="button" className="secondary-button" onClick={() => setMonth(changeMonth(month, -1))}>←</button>
+        <button type="button" className="secondary-button" aria-label="Предыдущий месяц" onClick={() => setMonth(changeMonth(month, -1))}>←</button>
         <label className="plan-month-picker"><span>Месяц</span><input type="month" value={month} onChange={(event) => setMonth(event.target.value || currentMonth())} /></label>
-        <button type="button" className="secondary-button" onClick={() => setMonth(changeMonth(month, 1))}>→</button>
+        <button type="button" className="secondary-button" aria-label="Следующий месяц" onClick={() => setMonth(changeMonth(month, 1))}>→</button>
         <button type="button" className="secondary-button" onClick={() => setMonth(currentMonth())}>Текущий месяц</button>
-        <button type="button" className="secondary-button plan-export-button" disabled={exporting} onClick={exportPlan}>{exporting ? "Excel…" : "Выгрузить в Excel"}</button>
+        <button type="button" className="secondary-button plan-export-button" disabled={exporting} onClick={exportPlan}>{exporting ? "Excel…" : "Excel за месяц"}</button>
       </div>
     </div>
+    <div className="plan-context-link"><strong>Только внесённый факт</strong>{onOpenPlanned && <button className="link-button" type="button" onClick={onOpenPlanned}>Месячный план</button>}</div>
+    <PlanDisplay mode={displayMode} onMode={setDisplayMode} selected={shownDate} dates={dates} onDate={(date) => { setSelectedDate(date); onDateChange?.(date); }} />
     <div className="plan-summary">
       <strong>{monthLabel(month)}</strong>
       <span>Фактических записей: {monthShifts.length}</span>
       <span>Занятых человеко-дней: {occupiedDays}</span>
       <span>«+» добавляет запись в журнал; существующая запись открывается для редактирования.</span>
     </div>
-    {!includedPeople.length ? <div className="panel-empty tall">В личном составе пока нет сотрудников.</div> : <div className="actual-plan-scroll">
-      <table className="actual-plan-table">
-        <thead><tr><th className="actual-person-head">Сотрудник</th>{dates.map((date) => {
+    {!includedPeople.length ? <div className="panel-empty tall">В личном составе пока нет сотрудников.</div> : <div className="actual-plan-scroll" role="region" aria-label="Фактический план: прокрутка по дням" tabIndex={0}>
+      <table className={`actual-plan-table ${displayMode === "day" ? "plan-table-day" : ""}`}>
+        <thead><tr><th scope="col" className="actual-person-head">Сотрудник</th>{displayDates.map((date) => {
           const meta = dayMeta(date);
           return <th className={meta.weekend ? "weekend" : ""} key={date}><strong>{String(meta.day).padStart(2, "0")}</strong><span>{meta.weekday}</span></th>;
         })}</tr></thead>
         <tbody>{includedPeople.map((person) => <tr key={person.id}>
-          <th className="actual-person-name">{person.name}</th>
-          {dates.map((date) => {
-            const entries = monthShifts.filter((shift) => shift.personId === person.id && shift.date === date);
+          <th scope="row" className="actual-person-name">{person.name}</th>
+          {displayDates.map((date) => {
+            const entries = entriesByDay.get(`${person.id}|${date}`) ?? [];
             return <td className={dayMeta(date).weekend ? "weekend" : ""} key={date}>
               <div className="actual-day-cell">{entries.map((shift) => <button
                 type="button"

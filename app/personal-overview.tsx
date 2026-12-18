@@ -84,6 +84,10 @@ export function PersonalFilesView({
   onDefinitionsChange,
   onNotify,
   initialPersonId,
+  initialMode = "overview",
+  backLabel,
+  onBack,
+  onPersonChange,
 }: {
   people: PersonRef[];
   shifts: FlightTimeShiftRef[];
@@ -103,6 +107,10 @@ export function PersonalFilesView({
   onDefinitionsChange: (definitions: PersonalDocumentDefinition[]) => void;
   onNotify: (message: string) => void;
   initialPersonId?: string;
+  initialMode?: "overview" | "flightbook";
+  backLabel?: string;
+  onBack?: () => void;
+  onPersonChange?: (id: string) => void;
 }) {
   const definitions = documentDefinitions.length
     ? documentDefinitions
@@ -112,8 +120,11 @@ export function PersonalFilesView({
     () => [...people].filter((person) => person.active !== showArchived).sort((left, right) => left.name.localeCompare(right.name, "ru-RU")),
     [people, showArchived],
   );
-  const [selected, setSelected] = useState(initialPersonId ?? sortedPeople[0]?.id ?? "");
-  const [mode, setMode] = useState<"overview" | "flightbook">("overview");
+  const [selected, setSelected] = useState(initialPersonId || (initialMode === "overview" ? sortedPeople[0]?.id : "") || "");
+  const [mode, setMode] = useState<"overview" | "flightbook">(initialMode);
+  const [nameQuery, setNameQuery] = useState("");
+  const filterName = (value: string) => value.toLocaleLowerCase("ru-RU").replaceAll("ё", "е").trim();
+  const normalizedNameQuery = filterName(nameQuery);
   const [operatorFilter, setOperatorFilter] = useState("");
   const [aircraftFilter, setAircraftFilter] = useState("");
   const [seatFilter, setSeatFilter] = useState("");
@@ -134,13 +145,13 @@ export function PersonalFilesView({
     [people],
   );
   const filteredPeople = useMemo(() => sortedPeople.filter((person) =>
-    (!operatorFilter || person.qualifications.some((item) => item.operators.includes(operatorFilter)))
+    person.name.toLocaleLowerCase("ru-RU").replaceAll("ё", "е").includes(normalizedNameQuery)
+    && (!operatorFilter || person.qualifications.some((item) => item.operators.includes(operatorFilter)))
     && (!aircraftFilter || person.aircraftTypes.includes(aircraftFilter))
     && (!seatFilter || person.qualifications.some((item) => item.seats.includes(seatFilter)))),
-  [aircraftFilter, operatorFilter, seatFilter, sortedPeople]);
-  const personId = filteredPeople.some((person) => person.id === selected)
-    ? selected
-    : filteredPeople[0]?.id ?? "";
+  [aircraftFilter, operatorFilter, seatFilter, sortedPeople, normalizedNameQuery]);
+  const personId = sortedPeople.some((person) => person.id === selected) ? selected : "";
+  const selectionFiltered = Boolean(personId && !filteredPeople.some((person) => person.id === personId));
   const person = people.find((item) => item.id === personId);
   const profile = normalizePilotPersonalProfile(profiles[personId]);
   const personRecords = useMemo(
@@ -169,7 +180,7 @@ export function PersonalFilesView({
     <button className="primary-button" onClick={onImportClick}>Загрузить Excel</button>
   </section>;
 
-  return <div className="records-layout">
+  return <>{onBack && <button type="button" className="section-back secondary-button" onClick={onBack}>‹ {backLabel || "К составу"}</button>}<div className="records-layout">
     <aside className="pilot-list panel">
       <div className="panel-heading personal-aside-heading">
         <div><p className="eyebrow">Лётный состав</p><h2>Личные дела</h2></div>
@@ -178,32 +189,32 @@ export function PersonalFilesView({
           <button className="icon-button" onClick={onImportClick} title="Импорт из Авиабит" aria-label="Импорт из Авиабит">＋</button>
         </div>
       </div>
-      <div className="pilot-filters">
-        <select aria-label="Состав личных дел" value={showArchived ? "archive" : "active"} onChange={(event) => { setShowArchived(event.target.value === "archive"); setSelected(""); }}><option value="active">Работающие сотрудники</option><option value="archive">Архив сотрудников</option></select>
-        <select value={operatorFilter} onChange={(event) => setOperatorFilter(event.target.value)}><option value="">Все эксплуатанты</option>{operatorOptions.map((item) => <option key={item}>{item}</option>)}</select>
-        <select value={aircraftFilter} onChange={(event) => setAircraftFilter(event.target.value)}><option value="">Все типы ВС</option>{aircraftOptions.map((item) => <option key={item}>{item}</option>)}</select>
-        <select value={seatFilter} onChange={(event) => setSeatFilter(event.target.value)}><option value="">Все кресла</option>{seatOptions.map((item) => <option key={item}>{item}</option>)}</select>
-      </div>
+      <div className="personal-name-search"><input type="search" aria-label="Поиск по ФИО в личных делах" placeholder="Поиск по Ф. И. О." value={nameQuery} onChange={(event) => setNameQuery(event.target.value)} />
+        <small role="status">Найдено: {filteredPeople.length}</small>{nameQuery && <button className="link-button" type="button" onClick={() => setNameQuery("")}>Очистить</button>}</div>
+      <details className="workspace-disclosure personal-extra-filters"><summary>Фильтры и архив</summary><div className="pilot-filters">
+        <select aria-label="Состав личных дел" value={showArchived ? "archive" : "active"} onChange={(event) => { setShowArchived(event.target.value === "archive"); setSelected(""); onPersonChange?.(""); }}><option value="active">Работающие сотрудники</option><option value="archive">Архив сотрудников</option></select>
+        <select aria-label="Эксплуатант" value={operatorFilter} onChange={(event) => setOperatorFilter(event.target.value)}><option value="">Все эксплуатанты</option>{operatorOptions.map((item) => <option key={item}>{item}</option>)}</select>
+        <select aria-label="Тип ВС" value={aircraftFilter} onChange={(event) => setAircraftFilter(event.target.value)}><option value="">Все типы ВС</option>{aircraftOptions.map((item) => <option key={item}>{item}</option>)}</select>
+        <select aria-label="Кресло" value={seatFilter} onChange={(event) => setSeatFilter(event.target.value)}><option value="">Все кресла</option>{seatOptions.map((item) => <option key={item}>{item}</option>)}</select>
+      </div></details>
       <div className="pilot-items">{filteredPeople.map((item) => {
-    const total = buildFlightBook(item.id, shifts, baselines, item.aircraftTypes, externalFlights).total.totalMinutes;
         const medicalExpiry = normalizePilotPersonalProfile(profiles[item.id]).medical.expiryDate;
         const currentRecords = latestCertificationRecords(records.filter((record) => record.personId === item.id));
         const warnings = currentRecords
           .filter((record) => !isMedicalCertificationSuperseded(record, medicalExpiry))
           .filter((record) => isExpiryAttention(record)).length;
         const readiness = employeeReadiness(records.filter((record) => record.personId === item.id), normalizePilotPersonalProfile(profiles[item.id]));
-        return <button key={item.id} className={item.id === personId ? "active" : ""} onClick={() => { setSelected(item.id); setMode("overview"); }}>
+        return <button key={item.id} className={item.id === personId ? "active" : ""} aria-pressed={item.id === personId} onClick={() => { setSelected(item.id); onPersonChange?.(item.id); }}>
           <span className="person-avatar small">{item.name.split(" ").slice(0, 2).map((part) => part[0]).join("")}</span>
-          <span><strong>{item.name}</strong><small>{displayMinutes(total)} · {item.aircraftTypes.join(", ")}</small></span>
-          {item.active && <em className={`readiness-dot ${readiness.status}`} title={readiness.label} />}
-          {item.active && warnings > 0 && <i>{warnings}</i>}
+          <span><strong>{item.name}</strong><small>{item.aircraftTypes.join(", ") || "Типы ВС не указаны"}</small></span>
+          {item.active && <span className="pilot-item-status"><em className={`readiness-dot ${readiness.status}`} aria-hidden="true" /><small>{readiness.label}</small>{warnings > 0 && <i aria-label={`Предупреждений: ${warnings}`}>{warnings}</i>}</span>}
         </button>;
       })}{!filteredPeople.length && <div className="pilot-filter-empty">Сотрудники по фильтрам не найдены.</div>}</div>
     </aside>
 
     {!person ? <section className="records-main"><div className="panel panel-empty tall">Выберите сотрудника.</div></section> : <section className="records-main">
       <div className="record-hero panel">
-        <div className="record-person"><p className="eyebrow">Личное дело</p><h2>{person.name}</h2><span>{[person.position, person.aircraftTypes.join(", ")].filter(Boolean).join(" · ")}</span></div>
+        <div className="record-person"><p className="eyebrow">Личное дело</p><h2>{person.name}</h2><span>{[person.position, person.aircraftTypes.join(", ")].filter(Boolean).join(" · ")}</span>{selectionFiltered && <small>Открытое дело не входит в текущие результаты поиска.</small>}</div>
         <div className="record-hero-side">
           {!person.active ? <div className="employment-archived">В архиве · документы и история сохранены</div> : (() => { const readiness = employeeReadiness(personRecords, profile); return <div className={`readiness-summary ${readiness.status}`}>
             <div><span>Готовность к работе</span><strong>{readiness.label}</strong>{readiness.manual && <small>Установлено вручную</small>}</div>
@@ -303,7 +314,7 @@ export function PersonalFilesView({
       onClose={() => setSettingsOpen(false)}
       onSave={(next) => { onDefinitionsChange(next); setSettingsOpen(false); }}
     />}
-  </div>;
+  </div></>;
 }
 
 function Frame({

@@ -814,8 +814,21 @@ function Workspace({ session }: { session: Session }) {
   });
   function navigateView(next: View) {
     setControlFocus("");
+    if (next === "documentation") setDocumentsEntry("registry");
+    if (next === "personal") setPersonalEntry({ from: view, mode: "overview" });
     setView(next);
   }
+  const [documentsEntry, setDocumentsEntry] = useState<"registry" | "forms">("registry");
+  const [personalEntry, setPersonalEntry] = useState<{ from: View; mode: "overview" | "flightbook" }>({ from: "people", mode: "overview" });
+  const [rosterFilters, setRosterFilters] = useState<{ tab: "active" | "archive"; query: string; aircraft: string }>({ tab: "active", query: "", aircraft: "" });
+  const [selectedPlanMonth, setSelectedPlanMonth] = useState(() => localIsoDate(new Date()).slice(0, 7));
+  const [selectedPlanDate, setSelectedPlanDate] = useState("");
+  const openPersonal = (id: string, from: View, mode: "overview" | "flightbook" = "overview") => {
+    setPersonalTargetId(id);
+    setPersonalEntry({ from, mode });
+    setView("personal");
+  };
+  const openForms = () => { setDocumentsEntry("forms"); setView("documentation"); };
   const [data, setData] = useState<AppData>(EMPTY_DATA);
   const [hydrated, setHydrated] = useState(false);
   const [saveState, setSaveState] = useState<"saved" | "saving" | "error">("saved");
@@ -907,7 +920,7 @@ function Workspace({ session }: { session: Session }) {
       pendingCloudDataRef.current=pendingCloudDataRef.current??inFlight;
       setCloudPhase(navigator.onLine?"error":"offline");setCloudError("Отправка не завершена. Проверьте локальное сохранение и повторите синхронизацию.");
     }finally{cloudSaveRunningRef.current=false;setCloudSaving(false);}
-  }, []);
+  }, [setCloudSaving, setLastCloudData, setLastCloudSavedAt, setSyncConflict, setData]);
   const [legacyAvailable, setLegacyAvailable] = useState(false);
   const [todayIso, setTodayIso] = useState(() => localIsoDate(new Date()));
   useEffect(() => {
@@ -1569,6 +1582,7 @@ function Workspace({ session }: { session: Session }) {
   }
   const cloudPending=useMemo(()=>!lastCloudData||workspaceChanged(data,lastCloudData),[data,lastCloudData]);
   const saveStatus=workspaceSaveStatus({localSaved:localSavedData===data,localError:saveState==="error",cloudPhase,cloudPending,cloudSaving,lastCloudSavedAt});
+  const rosterReadiness = view === "dashboard" ? readinessSummary(data.people, readinessByPerson) : null;
 
   if(!hydrated)return <Loading/>;
   if(loadError)return <div className="loading"><p role="alert">{loadError}</p><button className="secondary-button" onClick={()=>window.location.reload()}>Повторить открытие</button></div>;
@@ -1601,16 +1615,19 @@ function Workspace({ session }: { session: Session }) {
     <main className={`workspace ${view === "dashboard" || view === "shifts" ? "workspace-flight-desk" : ""} ${view === "dashboard" && data.people.length ? "workspace-training" : ""}`}>
       {legacyAvailable && <div className="report-scope-note" role="status">На устройстве сохранена локальная копия предыдущей версии. Она не привязана к аккаунту. Сохраните её файлом и при необходимости импортируйте в свой аккаунт после проверки. <button className="row-action" onClick={() => void readLegacyWorkspace().then((legacy) => { if (legacy) download("BaseShtab-before-account-separation.json", JSON.stringify(legacy, null, 2)); })}>Скачать прежнюю копию</button><button className="row-action" onClick={() => setLegacyAvailable(false)}>Скрыть</button></div>}
       <header className="topbar"><div className="topbar-title"><p className="eyebrow current-date">{new Intl.DateTimeFormat("ru-RU", { weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(new Date())}</p><h1>{viewTitle(view)}</h1></div>
-        {view !== "dashboard" && view !== "shifts" && <WorldClocks />}
+        <WorldClocks />
         <div className="top-actions">{!["dashboard", "documentation", "settings"].includes(view) && <button className="secondary-button" onClick={() => setView("dashboard")}>← На главную</button>}</div>
       </header>
       {!hydrated ? <Loading /> : view === "dashboard"
         ? <>
+          {rosterReadiness && data.people.length > 0 && <div className="dashboard-status-strip" aria-label="Рабочие показатели">
+            <button type="button" onClick={() => navigateView("people")}><span>Допущены</span><strong>{rosterReadiness.allowed} / {rosterReadiness.total}</strong></button>
+            <button type="button" onClick={() => navigateView("control")}><span>Замечания</span><strong className={alerts.length ? "dashboard-status-warning" : undefined}>{alerts.length}</strong></button>
+            <button type="button" onClick={() => navigateView("analytics")}><span>Налёт за месяц</span><strong>{formatDuration(totalFlight)}</strong></button>
+          </div>}
           {data.people.length > 0 && <TrainingHome people={data.people} records={data.certifications} definitions={data.personalDocumentDefinitions} todayIso={todayIso}
-            onOpenPerson={(id) => { setPersonalTargetId(id); navigateView("personal"); }} onOpenTraining={() => navigateView("training")} />}
-          <details className="dashboard-legacy-overview" open={!data.people.length || undefined}>
-            <summary>Оперативная сводка, контроль и часы{alerts.length ? ` · замечаний: ${alerts.length}` : ""}</summary>
-            <WorldClocks />
+            onOpenPerson={(id) => openPersonal(id, "dashboard")} onOpenTraining={() => navigateView("training")} />}
+          <section className="dashboard-operational" aria-label="Рабочие показатели и предупреждения">
           <Dashboard
           people={data.people}
           shifts={monthSortedShifts}
@@ -1625,13 +1642,13 @@ function Workspace({ session }: { session: Session }) {
           onNavigate={navigateView}
           onOpenAlert={(alert) => { setControlFocus(alert.title); setView("control"); }}
         />
-          </details>
+          </section>
         </>
         : view === "analytics"
           ? <>
             <section className="report-entry-links" aria-label="Отчёты и формы">
               <button type="button" className="primary-button" disabled={!data.people.length} onClick={() => setReportFromNav(true)}>Отчёты по сменам и налёту</button>
-              <button type="button" className="secondary-button" onClick={() => navigateView("documentation")}>Формы и шаблоны</button>
+              <button type="button" className="secondary-button" onClick={openForms}>Формы и шаблоны</button>
             </section>
             <AnalyticsView people={data.people} shifts={expandedShifts} busyEntries={data.planBusyEntries} alerts={alerts} onNavigate={navigateView} />
           </>
@@ -1640,10 +1657,12 @@ function Workspace({ session }: { session: Session }) {
             if (kind === "backup") importRef.current?.click();
             else if (kind === "worktime") setWorkTimeImportModal(true);
             else if (kind === "aviabit") setAviabitModal(true);
-            else { setView("personal"); setToast("Выберите сотрудника, откройте «Лётная книжка» и нажмите «Импорт из Excel»"); }
+            else { openPersonal("", "import", "flightbook"); }
           }} />
         : view === "documentation"
           ? <DocumentationView
+            initialTab={documentsEntry}
+            onBackToReports={documentsEntry === "forms" ? () => navigateView("analytics") : undefined}
             people={data.people.map((person) => ({ ...person, division: data.personalProfiles[person.id]?.division ?? "" }))}
             certifications={data.certifications}
             shifts={data.shifts}
@@ -1702,14 +1721,13 @@ function Workspace({ session }: { session: Session }) {
             onImport={importWorkTime}
             onNotify={setToast}
           />
-          <details className="dashboard-legacy-overview"><summary>Оперативные часы</summary><WorldClocks /></details>
           </>
           : view === "crew"
-            ? <CrewDeploymentView people={data.people} assignments={data.planAssignments} shifts={expandedShifts} readiness={readinessByPerson} onOpenPlan={(assignment) => { setPlanEditRequest(assignment ? { kind: "assignment", id: assignment.id } : null); setView("planning"); }} />
+            ? <CrewDeploymentView people={data.people} assignments={data.planAssignments} shifts={expandedShifts} readiness={readinessByPerson} fleet={data.aircraftFleet} onOpenPlan={(cell, assignment) => { setSelectedPlanMonth(cell.date.slice(0, 7)); setSelectedPlanDate(cell.date); setPlanEditRequest(assignment ? { kind: "assignment", id: assignment.id } : { kind: "cell", ...cell }); setView("planning"); }} />
           : view === "training"
-            ? <TrainingMatrixView people={data.people} records={data.certifications} definitions={data.personalDocumentDefinitions} busyEntries={data.planBusyEntries} onOpenPerson={(personId) => { setPersonalTargetId(personId); setView("personal"); }} onPlan={savePlanBusy} onNotify={setToast} />
+            ? <TrainingMatrixView people={data.people} records={data.certifications} definitions={data.personalDocumentDefinitions} busyEntries={data.planBusyEntries} onOpenPerson={(personId) => openPersonal(personId, "training")} onPlan={savePlanBusy} onNotify={setToast} />
           : view === "people"
-            ? <PeopleView people={data.people} shifts={expandedShifts} readinessByPerson={readinessByPerson} onAdd={() => setPersonModal("new")} onEdit={setPersonModal} onEmploymentChange={setEmploymentPerson} onOpenPersonal={(personId) => { setPersonalTargetId(personId); setView("personal"); }} />
+            ? <PeopleView people={data.people} shifts={expandedShifts} readinessByPerson={readinessByPerson} filters={rosterFilters} onFiltersChange={setRosterFilters} onAdd={() => setPersonModal("new")} onEdit={setPersonModal} onEmploymentChange={setEmploymentPerson} onOpenPersonal={(personId) => openPersonal(personId, "people")} />
             : view === "personal"
               ? <PersonalFilesView
                 people={data.people}
@@ -1730,11 +1748,16 @@ function Workspace({ session }: { session: Session }) {
                 onDefinitionsChange={(definitions) => setData((current) => ({ ...current, personalDocumentDefinitions: definitions }))}
                 onNotify={setToast}
                 initialPersonId={personalTargetId}
+                initialMode={personalEntry.mode}
+                backLabel={personalEntry.from === "import" ? "К импорту" : personalEntry.from === "training" ? "К подготовкам" : personalEntry.from === "dashboard" ? "На главную" : "К составу"}
+                onBack={() => navigateView(personalEntry.from === "personal" ? "people" : personalEntry.from)}
+                onPersonChange={setPersonalTargetId}
               />
               : view === "control"
                 ? <ControlJournalView key={controlFocus} initialQuery={controlFocus} rows={controlRows} alerts={alerts} onNotify={setToast} />
                 : view === "actual"
                   ? <ActualPlanView
+                    selectedMonth={selectedPlanMonth} onMonthChange={setSelectedPlanMonth} initialDate={selectedPlanDate} onDateChange={setSelectedPlanDate} onOpenPlanned={() => navigateView("planning")}
                     people={data.people}
                     shifts={expandedShifts}
                     onNotify={setToast}
@@ -1745,6 +1768,7 @@ function Workspace({ session }: { session: Session }) {
                     }}
                   />
                   : <MonthlyPlanView
+                selectedMonth={selectedPlanMonth} onMonthChange={setSelectedPlanMonth} initialDate={selectedPlanDate} onDateChange={setSelectedPlanDate} onOpenFact={() => navigateView("actual")}
                 people={data.people.map((person) => ({ ...person, readiness: readinessByPerson[person.id], readinessStatus: readinessByPerson[person.id]?.status, readinessReason: readinessBlockReason(readinessByPerson[person.id]) ?? readinessByPerson[person.id]?.reasons[0]?.detail ?? "" }))}
                 shifts={expandedShifts}
                 autoOptions={data.autoPlanOptions}
@@ -1928,25 +1952,29 @@ function SettingsView({
     onFleetChange([...fleet, { id: uid(), type, number, operator: newAircraftOperators[0], operators: newAircraftOperators, monthlyPlanEnabled: true }]);
     setNewAircraftType(""); setNewAircraftNumber(""); setNewAircraftOperators(["АОН"]); setFleetError("");
   }
-  return <section className="settings-layout">
-    <article className="panel settings-card settings-company-card"><div className="panel-heading"><div><p className="eyebrow">Реквизиты</p><h2>Карточка предприятия</h2></div><span className="settings-auto-save">Сохраняется автоматически</span></div><div className="settings-form form-stack">
+  return <><nav className="workspace-section-links" aria-label="Разделы настроек">
+    <a href="#settings-company">Предприятие</a><a href="#settings-officers">Подписанты</a>
+    <a href="#settings-fleet">Парк ВС</a><a href="#settings-backup">Резервная копия</a>
+    <a href="#settings-history">История</a><a href="#settings-trash">Корзина</a>
+  </nav><section className="settings-layout">
+    <article id="settings-company" className="panel settings-card settings-company-card"><div className="panel-heading"><div><p className="eyebrow">Реквизиты</p><h2>Карточка предприятия</h2></div><span className="settings-auto-save">Сохраняется автоматически</span></div><div className="settings-form form-stack">
       <Field label="Полное наименование"><input value={settings.fullName} onChange={(event) => onChange({ fullName: event.target.value })} placeholder="Общество с ограниченной ответственностью…" /></Field>
       <Field label="Сокращённое наименование"><input value={settings.shortName} onChange={(event) => onChange({ shortName: event.target.value })} placeholder="ООО «…»" /></Field>
       <div className="form-grid three">
-        <Field label="ИНН"><input value={settings.inn} onChange={(event) => onChange({ inn: event.target.value.replace(/\D/g, "").slice(0, 12) })} /></Field>
-        <Field label="КПП"><input value={settings.kpp} onChange={(event) => onChange({ kpp: event.target.value.replace(/\D/g, "").slice(0, 9) })} /></Field>
-        <Field label="ОГРН"><input value={settings.ogrn} onChange={(event) => onChange({ ogrn: event.target.value.replace(/\D/g, "").slice(0, 15) })} /></Field>
+        <Field label="ИНН"><input inputMode="numeric" value={settings.inn} onChange={(event) => onChange({ inn: event.target.value.replace(/\D/g, "").slice(0, 12) })} /></Field>
+        <Field label="КПП"><input inputMode="numeric" value={settings.kpp} onChange={(event) => onChange({ kpp: event.target.value.replace(/\D/g, "").slice(0, 9) })} /></Field>
+        <Field label="ОГРН"><input inputMode="numeric" value={settings.ogrn} onChange={(event) => onChange({ ogrn: event.target.value.replace(/\D/g, "").slice(0, 15) })} /></Field>
       </div>
       <Field label="Юридический адрес"><textarea value={settings.legalAddress} onChange={(event) => onChange({ legalAddress: event.target.value })} /></Field>
       <Field label="Фактический адрес"><textarea value={settings.actualAddress} onChange={(event) => onChange({ actualAddress: event.target.value })} /></Field>
     </div></article>
-    <article className="panel settings-card settings-people-card"><div className="panel-heading"><div><p className="eyebrow">Ответственные лица</p><h2>Подписанты и руководство</h2></div></div><div className="settings-form form-stack">
+    <article id="settings-officers" className="panel settings-card settings-people-card"><div className="panel-heading"><div><p className="eyebrow">Ответственные лица</p><h2>Подписанты и руководство</h2></div></div><div className="settings-form form-stack">
       <Field label="Начальник штаба"><input value={settings.chiefOfStaff} onChange={(event) => onChange({ chiefOfStaff: event.target.value })} placeholder="Фамилия Имя Отчество" /></Field>
       <Field label="ЗГД по ОЛР"><input value={settings.deputyFlightOperations} onChange={(event) => onChange({ deputyFlightOperations: event.target.value })} placeholder="Фамилия Имя Отчество" /></Field>
       <Field label="Генеральный директор"><input value={settings.generalDirector} onChange={(event) => onChange({ generalDirector: event.target.value })} placeholder="Фамилия Имя Отчество" /></Field>
       <div className="report-scope-note">Эти данные подготовлены для будущего автоматического заполнения Word-форм, приказов, заявок и приложений.</div>
     </div></article>
-    <article className="panel settings-card fleet-settings-card"><div className="panel-heading"><div><p className="eyebrow">Парк ВС</p><h2>Воздушные суда и планирование</h2></div><span className="settings-auto-save">{fleet.length} бортов</span></div>
+    <article id="settings-fleet" className="panel settings-card fleet-settings-card"><div className="panel-heading"><div><p className="eyebrow">Парк ВС</p><h2>Воздушные суда и планирование</h2></div><span className="settings-auto-save">{fleet.length} бортов</span></div>
       <div className="fleet-settings-list">{fleet.map((aircraft) => <div className="fleet-settings-row" key={aircraft.id}>
         <FleetTextInput key={`${aircraft.id}-type-${aircraft.type}`} label="Тип ВС" value={aircraft.type} validate={(value) => value ? "" : "Укажите тип ВС."} onCommit={(value) => onFleetChange(fleet.map((item) => item.id === aircraft.id ? { ...item, type: canonicalAircraftType(value) } : item))} />
         <FleetTextInput key={`${aircraft.id}-number-${aircraft.number}`} label="Бортовой номер" value={aircraft.number} validate={(value) => !value ? "Укажите бортовой номер." : fleet.some((item) => item.id !== aircraft.id && item.number.toUpperCase() === value.toUpperCase()) ? "Такой бортовой номер уже добавлен." : ""} onCommit={(value) => onFleetChange(fleet.map((item) => item.id === aircraft.id ? { ...item, number: value.toUpperCase() } : item))} />
@@ -1958,15 +1986,15 @@ function SettingsView({
       {fleetError && <div className="form-error">{fleetError}</div>}
       <div className="report-scope-note">Отключённый борт сохраняется в журнале и отчётах, но не выводится в месячном планировании и его Excel-выгрузке.</div>
     </article>
-    <article className="panel settings-card backup-card"><div className="panel-heading"><div><p className="eyebrow">Локальная база</p><h2>Резервное копирование</h2></div></div><div className="backup-card-content"><p>Новая копия содержит контрольную сумму. Перед восстановлением сайт автоматически проверяет целостность файла.</p><div><button type="button" className="primary-button" onClick={onExport}>Скачать проверенную копию</button><button type="button" className="secondary-button" onClick={onRestore}>Восстановить базу из файла</button></div></div></article>
-    <article className="panel settings-card recovery-card"><div className="panel-heading"><div><p className="eyebrow">Автоматическое сохранение</p><h2>История изменений</h2></div><button className="secondary-button compact" disabled={!checkpoints.length} onClick={onUndo}>↶ Отменить последнее</button></div>
+    <article id="settings-backup" className="panel settings-card backup-card"><div className="panel-heading"><div><p className="eyebrow">Локальная база</p><h2>Резервное копирование</h2></div></div><div className="backup-card-content"><p>Новая копия содержит контрольную сумму. Перед восстановлением сайт автоматически проверяет целостность файла.</p><div><button type="button" className="primary-button" onClick={onExport}>Скачать проверенную копию</button><button type="button" className="secondary-button restore-action" onClick={onRestore}>Восстановить базу из файла</button></div></div></article>
+    <article id="settings-history" className="panel settings-card recovery-card"><div className="panel-heading"><div><p className="eyebrow">Автоматическое сохранение</p><h2>История изменений</h2></div><button className="secondary-button compact" disabled={!checkpoints.length} onClick={onUndo}>↶ Отменить последнее</button></div>
       {!checkpoints.length ? <div className="panel-empty">Контрольные точки появятся после первого изменения данных.</div> : <div className="recovery-list">{checkpoints.slice(0, 10).map((checkpoint) => <div key={checkpoint.id}><span><strong>{checkpoint.sections.join(", ")}</strong><small>{new Intl.DateTimeFormat("ru-RU", { dateStyle: "medium", timeStyle: "short" }).format(new Date(checkpoint.createdAt))}</small></span><button className="row-action" onClick={() => onRestoreCheckpoint(checkpoint)}>Восстановить</button></div>)}</div>}
       <div className="report-scope-note">Хранится до {MAX_CHECKPOINTS} последних состояний базы. Восстановление применяется только после вашего подтверждения.</div>
     </article>
-    <article className="panel settings-card recovery-card"><div className="panel-heading"><div><p className="eyebrow">Защита от удаления</p><h2>Корзина</h2></div><span className="settings-auto-save">{trash.length} записей</span></div>
+    <article id="settings-trash" className="panel settings-card recovery-card"><div className="panel-heading"><div><p className="eyebrow">Защита от удаления</p><h2>Корзина</h2></div><span className="settings-auto-save">{trash.length} записей</span></div>
       {!trash.length ? <div className="panel-empty">Удалённые сотрудники, смены, документы и записи планов будут временно храниться здесь.</div> : <div className="recovery-list">{trash.map((entry) => <div key={entry.id}><span><strong>{entry.label}</strong><small>{new Intl.DateTimeFormat("ru-RU", { dateStyle: "medium", timeStyle: "short" }).format(new Date(entry.deletedAt))}</small></span><div className="row-actions"><button onClick={() => onRestoreTrash(entry)}>Восстановить</button><button className="delete" onClick={() => onDeleteTrash(entry.id)}>Удалить навсегда</button></div></div>)}</div>}
     </article>
-  </section>;
+  </section></>;
 }
 
 function ShiftsView({
@@ -2210,16 +2238,20 @@ function FlightReportModal({ people, shifts, externalFlights, cumulativeFlightSo
   }}><option value="flight">Справка о налёте</option><option value="monthly">Справка о налёте по месяцам</option><option value="employment">Отчёт о занятости</option><option value="cumulative">Отчёт по нарастающему налёту</option><option value="summary">Итоговая справка о налёте</option></select></Field>{reportType === "cumulative" ? <Field label="Дополнить исходный отчёт по дату"><input required min={CUMULATIVE_APPEND_START} type="date" value={dateTo} onChange={(event) => setDateTo(event.target.value)} /></Field> : <><div className="form-grid two"><Field label="Период с"><input required type="date" value={dateFrom} onChange={(event) => setDateFrom(event.target.value)} /></Field><Field label="Период по"><input required type="date" value={dateTo} onChange={(event) => setDateTo(event.target.value)} /></Field></div><Field label="Состав отчёта"><select value={personId} onChange={(event) => setPersonId(event.target.value)}><option value="">Все сотрудники — общий отчёт</option>{people.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}</select></Field></>}<div className="report-scope-note">{reportHint}</div>{error && <div className="form-error">{error}</div>}<div className="form-actions"><button type="button" className="secondary-button" onClick={onClose}>Отмена</button><button type="submit" className="primary-button" disabled={exporting}>{exporting ? "Формирую…" : reportType === "cumulative" ? "Скачать Excel" : "Скачать PDF"}</button></div></form></Modal>;
 }
 
-function PeopleView({ people, shifts, readinessByPerson, onAdd, onEdit, onOpenPersonal, onEmploymentChange }: { people: Person[]; shifts: Shift[]; readinessByPerson: Record<string, EmployeeReadiness>; onAdd: () => void; onEdit: (person: Person) => void; onOpenPersonal: (personId: string) => void; onEmploymentChange: (person: Person) => void }) {
-  const [tab, setTab] = useState<"active" | "archive">("active");
-  const [query, setQuery] = useState("");
+function PeopleView({ people, shifts, readinessByPerson, filters, onFiltersChange, onAdd, onEdit, onOpenPersonal, onEmploymentChange }: { people: Person[]; shifts: Shift[]; readinessByPerson: Record<string, EmployeeReadiness>; filters: {tab: "active" | "archive"; query: string; aircraft: string}; onFiltersChange: (filters: {tab: "active" | "archive"; query: string; aircraft: string}) => void; onAdd: () => void; onEdit: (person: Person) => void; onOpenPersonal: (personId: string) => void; onEmploymentChange: (person: Person) => void }) {
+  const {tab, query, aircraft} = filters;
+  const setTab = (next: "active" | "archive") => onFiltersChange({...filters, tab: next});
+  const knownAircraft = orderedUnique(people.flatMap((person) => person.aircraftTypes), []);
+  const shiftCounts = new Map<string, number>();
+  for (const shift of shifts) shiftCounts.set(shift.personId, (shiftCounts.get(shift.personId) ?? 0) + 1);
+  const search = (value: string) => value.toLocaleLowerCase("ru-RU").replaceAll("ё", "е").trim();
   const archived = tab === "archive";
-  const visiblePeople = people.filter((person) => person.active !== archived && person.name.toLocaleLowerCase("ru-RU").includes(query.trim().toLocaleLowerCase("ru-RU"))).sort((a,b) => a.name.localeCompare(b.name,"ru-RU"));
+  const visiblePeople = people.filter((person) => person.active !== archived && search(person.name).includes(search(query)) && (!aircraft || person.aircraftTypes.includes(aircraft))).sort((a,b) => a.name.localeCompare(b.name,"ru-RU"));
   return <section className="panel people-panel">
     <div className="panel-heading"><div><p className="eyebrow">Реестр</p><h2>Сотрудники</h2></div><button className="primary-button" onClick={onAdd}>+ Добавить</button></div>
-    <div className="employment-toolbar"><div className="filter-buttons" role="group" aria-label="Состав сотрудников"><button aria-pressed={!archived} className={!archived ? "active" : ""} onClick={() => setTab("active")}>Работающие · {people.filter((person) => person.active).length}</button><button aria-pressed={archived} className={archived ? "active" : ""} onClick={() => setTab("archive")}>Архив · {people.filter((person) => !person.active).length}</button></div><input aria-label="Поиск сотрудника" placeholder="Поиск по Ф. И. О." value={query} onChange={(event) => setQuery(event.target.value)} /></div>
-    {!visiblePeople.length ? <div className="panel-empty tall">{query ? "Сотрудники по запросу не найдены." : archived ? "В архиве пока нет сотрудников." : "Нет работающих сотрудников. При повторном приёме откройте «Архив» и восстановите прежнюю карточку."}</div> : <div className="people-grid">{visiblePeople.map((person) => {
-      const personShifts = shifts.filter((shift) => shift.personId === person.id);
+    <div className="employment-toolbar"><div className="filter-buttons" role="group" aria-label="Состав сотрудников"><button aria-pressed={!archived} className={!archived ? "active" : ""} onClick={() => setTab("active")}>Работающие · {people.filter((person) => person.active).length}</button><button aria-pressed={archived} className={archived ? "active" : ""} onClick={() => setTab("archive")}>Архив · {people.filter((person) => !person.active).length}</button></div><input aria-label="Поиск сотрудника" placeholder="Поиск по Ф. И. О." value={query} onChange={(event) => onFiltersChange({...filters, query: event.target.value})} /><select aria-label="Тип ВС в составе" value={aircraft} onChange={(event) => onFiltersChange({...filters, aircraft: event.target.value})}><option value="">Все типы ВС</option>{knownAircraft.map((item) => <option key={item}>{item}</option>)}</select></div>
+    <div className="journal-summary" role="status">Найдено: <strong>{visiblePeople.length}</strong>{(query || aircraft) && <button className="link-button" onClick={() => onFiltersChange({...filters, query: "", aircraft: ""})}>Сбросить фильтры</button>}</div>
+    {!visiblePeople.length ? <div className="panel-empty tall">{(query || aircraft) ? "Сотрудники по фильтрам не найдены." : archived ? "В архиве пока нет сотрудников." : "Нет работающих сотрудников. При повторном приёме откройте «Архив» и восстановите прежнюю карточку."}</div> : <div className="people-grid">{visiblePeople.map((person) => {
       const readiness = readinessByPerson[person.id];
       return <article className="person-card" key={person.id}>
         <div className="person-avatar">{person.name.split(" ").slice(0, 2).map((part) => part[0]).join("")}</div>
@@ -2227,16 +2259,16 @@ function PeopleView({ people, shifts, readinessByPerson, onAdd, onEdit, onOpenPe
           <strong>{person.name}</strong>
           <span>{person.position || "Кресла не указаны"}</span>
           {archived ? <div className="employment-archived">В архиве{person.employmentHistory?.at(-1)?.kind === "dismissed" ? ` · уволен ${formatDate(person.employmentHistory.at(-1)!.date)}` : ""}</div> : readiness && <div className={`readiness-badge ${readiness.status}`}><span>{readiness.label}</span>{readiness.reasons[0] && <small>{readiness.reasons[0].label}: {readiness.reasons[0].detail}</small>}</div>}
-          <div className="person-qualification-list">{person.qualifications.length ? person.qualifications.map((qualification) => <div key={qualification.id}>
+          <details className="workspace-disclosure person-qualifications"><summary>Допуски и история</summary><div className="person-qualification-list">{person.qualifications.length ? person.qualifications.map((qualification) => <div key={qualification.id}>
             <b>{qualification.operators.join(", ") || "Эксплуатант не указан"}</b>
             <span>{qualification.aircraftTypes.join(", ") || "Тип ВС не указан"}</span>
             <small>{qualification.seats.join(", ") || "Кресла не указаны"}</small>
             {qualification.nightAircraftTypes.length > 0 && <small>Ночь: {qualification.nightAircraftTypes.join(", ")}</small>}
           </div>) : <div><span>Наборы допуска не указаны</span></div>}</div>
-          <EmploymentHistory history={person.employmentHistory} />
-          <div className="person-card-actions"><button onClick={() => onOpenPersonal(person.id)}>Личное дело</button><button onClick={() => onEdit(person)}>Изменить</button><button className={archived ? "" : "delete"} onClick={() => onEmploymentChange(person)}>{archived ? "Принять повторно" : "Уволить / В архив"}</button></div>
+          <EmploymentHistory history={person.employmentHistory} /></details>
+          <div className="person-card-actions"><button onClick={() => onOpenPersonal(person.id)}>Личное дело</button><details className="workspace-disclosure person-secondary-actions"><summary>Действия</summary><div><button onClick={() => onEdit(person)}>Изменить</button><button className={archived ? "" : "delete"} onClick={() => onEmploymentChange(person)}>{archived ? "Принять повторно" : "Уволить / В архив"}</button></div></details></div>
         </div>
-        <div className="person-stat"><strong>{personShifts.length}</strong><span>смен</span></div>
+        <div className="person-stat"><strong>{shiftCounts.get(person.id) ?? 0}</strong><span>смен</span></div>
       </article>;
     })}</div>}
   </section>;
