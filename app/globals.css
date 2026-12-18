@@ -1298,3 +1298,94 @@ td strong { color: #314956; }
 .plan-table button.plan-source-manual { box-shadow:inset 3px 0 #0d8d82; }
 .plan-legend i.auto { background:#c7e4f4; }.plan-legend i.actual { background:#8bc49e; }.plan-legend i.manual { background:#0d8d82; }
 .plan-table button.plan-source-actual { max-width:180px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+
+/* Flight desk: one navigation model on desktop and compact screens. */
+.app-header > .brand { grid-area: brand; }
+.app-header > .header-status { grid-area: status; }
+.app-header > .mobile-nav { grid-area: nav; }
+.nav-section { display: grid; }
+.nav-section h3 { margin: 14px 0 4px; color: #466274; font-size: 13px; font-weight: 700; }
+.mobile-menu .nav-section button { display: grid; width: 100%; gap: 10px; grid-template-columns: 24px minmax(0, 1fr) 16px; align-items: center; min-height: 48px; border: 0; border-top: 1px solid #dce5eb; border-radius: 0; padding: 9px 5px; background: transparent; color: #16374e; text-align: left; }
+.mobile-menu .nav-section button:hover, .mobile-menu .nav-section button.active { background: #e8f1f7; }
+.nav-section button small { display: block; color: #466274; font-weight: 400; }
+@media (min-width: 1101px) {
+  .app-header { grid-template-areas: "brand nav status"; grid-template-columns: auto minmax(0, 1fr) auto; gap: clamp(8px,2vw,28px); }
+  .app-header > .mobile-nav { display: flex; position: static; gap: 4px; }
+  .app-header > .mobile-nav button { padding: 0 clamp(6px, .9vw, 15px); }
+  .mobile-menu-backdrop { position: fixed; z-index: 100; inset: 0; display: grid; place-items: start end; padding: 86px 24px 24px; background: rgba(7,25,36,.48); }
+  .mobile-menu { width: min(390px, 100%); max-height: calc(100dvh - 110px); overflow: auto; padding: 18px; border-radius: 12px; color: var(--ink); background: white; }
+  .mobile-menu > header { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+  .mobile-menu h2 { margin: 0; font-size: 22px; }
+}
+@media (max-width: 1100px) {
+  .app-header { grid-template-areas: "brand status"; }
+  .app-header .mobile-nav { padding-inline: 5px; background: #fff; border-top: 1px solid #cdd9e1; box-shadow: none; }
+  .app-header .mobile-nav button { color: #466274; border-radius: 0; border: 0; }
+  .app-header .mobile-nav button span { color: currentColor; }
+  .app-header .mobile-nav button.active { color: #0c3554; box-shadow: inset 0 2px #0c3554; background: #edf4f8; }
+  .mobile-menu { color: var(--ink); }
+}
+@media (max-width: 540px) {
+  .app-header { grid-template-columns: minmax(0, auto) minmax(0, 1fr); gap: 7px; }
+  .app-header .brand { min-width: 0; }
+  .app-header .brand span { display: none; }
+  .header-status { min-width: 0; }
+}
+
+/* Daily journal uses source records; the original detailed table remains available. */
+.roster-journal { --desk-navy: #0c3554; }
+.journal-week { display: grid; grid-template-columns: minmax(26px,.65fr) repeat(7,minmax(0,1fr)) minmax(26px,.65fr); gap: 2px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+.journal-week button { min-width: 0; min-height: 48px; border: 0; border-radius: 5px; background: transparent; color: #23465d; }
+.journal-week button:hover { background: #eef4f7; }
+.journal-week button[aria-pressed="true"], .roster-journal .journal-add, .compact-shift-form .primary-button { background: var(--desk-navy, #0c3554); color: white; border-color: #0c3554; }
+.journal-week button span, .journal-week button strong { display: block; }
+.journal-week button span { font-size: 11px; }
+.journal-week button strong { font-size: 16px; }
+.journal-options > summary, .shift-field-details > summary { cursor: pointer; min-height: 44px; padding: 11px 16px; color: #214f6b; font-weight: 700; }
+.journal-options-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.journal-day-list { padding: 0 16px; margin: 0; list-style: none; }
+.journal-day-list li { border-top: 1px solid #dce5eb; }
+.journal-day-list button { width: 100%; border: 0; text-align: left; background: transparent; padding: 12px 0; display: grid; grid-template-columns: minmax(0,1fr) max-content; column-gap: 12px; min-height: 68px; color: var(--ink); }
+.journal-day-list button:hover { background: #f0f6f9; }
+.journal-day-list button > span > :is(strong,span,small) { display: block; overflow-wrap: anywhere; }
+.journal-day-list small { color: #466274; }
+.journal-day-flight { text-align: right; color: #0c3554; font-variant-numeric: tabular-nums; }
+.journal-full-toggle { margin: 10px 16px 16px; }
+.compact-shift-form .field select, .compact-shift-form .field input { min-height: 42px; }
+.shift-field-details { border-top: 1px solid #dce5eb; min-width: 0; }
+.shift-field-details > summary { padding-inline: 0; }
+.segment-details { grid-column: 1 / -1; }
+.segment-extra-fields { padding: 0 0 8px; }
+.modal-backdrop:has(.compact-shift-form) { z-index: 145; }
+@media (max-width: 540px) {
+ .journal-week { gap: 1px; padding-inline: 4px; }
+ .shift-form-basics.form-grid.two, .compact-shift-form .segment-field-grid { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px; }
+ .compact-shift-form .field { min-width: 0; }
+ .compact-shift-form .field select, .compact-shift-form .field input { max-width: 100%; min-width: 0; }
+ .compact-shift-form .field span { overflow-wrap: anywhere; }
+ .compact-shift-form .segment-number { display: none; }
+ .compact-shift-form .segment-row { grid-template-columns: minmax(0,1fr); }
+ .compact-shift-form .split-part-card { min-width: 0; }
+}
+.dashboard-legacy-overview > summary { cursor: pointer; min-height: 44px; padding: 12px 0; color: #214f6b; font-weight: 700; }
+.dashboard-legacy-overview > .world-clocks { margin: 8px 0 16px; }
+.report-entry-links { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.report-entry-links button { min-height: 44px; }
+.header-status .compact-sync-label { display:none; }
+.workspace-flight-desk .topbar { grid-template-columns: minmax(0,1fr) auto; gap:10px; margin-bottom:16px; }
+@media (max-width:760px) {
+  .app-header { min-height: 56px; padding: 6px 12px; }
+  .app-header .brand { gap:8px; }
+  .app-header .brand-mark { width:32px; height:32px; border-radius:7px; }
+  .app-header .brand-mark img { width:26px; height:26px; }
+  .app-header .brand strong { font-size:15px; }
+  .app-header .header-status { width:auto; flex-wrap:nowrap; padding:0; gap:6px; border:0; background:none; }
+  .header-status .compact-sync-label { display:block; font-size:11px; }
+  .header-status strong:not(.compact-sync-label), .header-status .save-state {
+    position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; border:0;
+  }
+  .header-status .row-action { min-height:44px; padding-inline:6px; }
+  .workspace-flight-desk .current-date { margin:0; padding:4px 0; border:0; background:transparent; color:#466274; font-size:12px; }
+  .workspace-training .topbar h1 { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+}
+.draft-shift-totals { display:flex; flex-wrap:wrap; justify-content:space-between; gap:5px 12px; padding: 8px 0; border-top: 1px solid #dce5eb; color:#214f6b; font-variant-numeric:tabular-nums; }

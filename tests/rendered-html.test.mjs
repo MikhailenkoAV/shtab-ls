@@ -13,9 +13,9 @@ test("GitHub Pages export contains the main application sections", async () => {
   const source = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
   const documentationSource = await readFile(new URL("../app/documentation.tsx", import.meta.url), "utf8");
   assert.match(html, /ШТАБ ЛС/);
-  assert.match(source, /label="Главная"/);
-  assert.match(source, /label="Документация"/);
-  assert.match(source, /label="Настройки"/);
+  assert.match(source, /id: "dashboard", label: "Главная"/);
+  assert.match(source, /id: "documentation", label: "Документация и формы"/);
+  assert.match(source, /id: "settings", label: "Настройки"/);
   assert.match(source, /title="Полётные смены"/);
   assert.match(source, /title="Сотрудники"/);
   assert.match(source, /title="Личные дела"/);

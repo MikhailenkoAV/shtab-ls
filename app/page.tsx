@@ -69,6 +69,7 @@ import { mergeWorkspaceWithConflicts, resolveWorkspaceConflicts, WorkspaceConfli
 import { workspaceSaveStatus } from "./save-status-rules";
 import { BackupPreviewDialog, SyncConflictDialog } from "./workspace-safety-dialogs";
 import { MobileNavigation } from "./mobile-navigation";
+import { TrainingHome } from "./training-home";
 import { workspaceKey } from "./workspace-storage-rules";
 import { appendMissingRecords, restorePersonShifts } from "./person-recovery-rules";
 import { externalFlightsForReport } from "./external-flight-rules";
@@ -807,6 +808,10 @@ export default function Home() {
 function Workspace({ session }: { session: Session }) {
   const [view, setView] = useState<View>("dashboard");
   const [controlFocus, setControlFocus] = useState("");
+  const [journalFilters, setJournalFilters] = useState(() => {
+    const date = localIsoDate(new Date());
+    return { dateFrom: date, dateTo: date, personId: "" };
+  });
   function navigateView(next: View) {
     setControlFocus("");
     setView(next);
@@ -826,6 +831,7 @@ function Workspace({ session }: { session: Session }) {
   const [personModal, setPersonModal] = useState<Person | "new" | null>(null);
   const [employmentPerson, setEmploymentPerson] = useState<Person | null>(null);
   const [shiftModal, setShiftModal] = useState<Shift | "new" | null>(null);
+  const [reportFromNav, setReportFromNav] = useState(false);
   const [newShiftDefaults, setNewShiftDefaults] = useState<{ personId: string; date: string } | null>(null);
   const [aviabitModal, setAviabitModal] = useState(false);
   const [workTimeImportModal, setWorkTimeImportModal] = useState(false);
@@ -1327,6 +1333,9 @@ function Workspace({ session }: { session: Session }) {
         shifts: [...kept, ...records],
       };
     });
+    if (!editing && view === "shifts" && journalFilters.dateFrom === journalFilters.dateTo) {
+      setJournalFilters({ dateFrom: shift.date, dateTo: shift.date, personId: journalFilters.personId === shift.personId ? journalFilters.personId : "" });
+    }
     closeShiftModal(); setToast(hasPeriod ? `Период сохранён: ${dates.length} дн.` : "Запись сохранена");
   }
   function deleteShift(shift: Shift) {
@@ -1572,33 +1581,37 @@ function Workspace({ session }: { session: Session }) {
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="sidebar-icon.png" alt="" />
       </div><div><strong>ШТАБ ЛС</strong><span>Рабочий контур</span></div></div>
-      <nav className="quick-nav desktop-nav" aria-label="Быстрый доступ">
-        <NavButton active={view === "dashboard"} onClick={() => setView("dashboard")} label="Главная" glyph="⌂" />
-        <NavButton active={view === "documentation"} onClick={() => setView("documentation")} label="Документация" glyph="▤" />
-        <NavButton active={view === "analytics"} onClick={() => setView("analytics")} label="Аналитика" glyph="◫" />
-        <NavButton active={view === "import"} onClick={() => setView("import")} label="Импорт" glyph="⇩" />
-        <NavButton active={view === "settings"} onClick={() => setView("settings")} label="Настройки" glyph="⚙" />
-      </nav>
-      <div className={`header-status ${saveStatus.tone}`}><span className="status-dot" /><div role="status" aria-live="polite" title={cloudError||undefined}><strong>{cloudPhase==="conflict"?"Конфликт версий":"Рабочая база"}</strong><span className="save-state">{saveStatus.local}</span><span className="save-state">{saveStatus.cloud}{!cloudPending&&!cloudSaving&&lastCloudSavedAt&&cloudPhase==="ready"?` · ${new Intl.DateTimeFormat("ru-RU",{hour:"2-digit",minute:"2-digit"}).format(new Date(lastCloudSavedAt))}`:""}</span></div>{["offline","error"].includes(cloudPhase)&&<button className="row-action" disabled={cloudSaving} onClick={()=>void reloadCloud()}>Повторить</button>}<button className="row-action" onClick={()=>void supabase.auth.signOut()}>Выйти</button></div>
+      <div className={`header-status ${saveStatus.tone}`}><span className="status-dot" /><div role="status" aria-live="polite" title={cloudError||undefined}><strong>{cloudPhase==="conflict"?"Конфликт версий":"Рабочая база"}</strong><strong className="compact-sync-label">{saveStatus.tone === "error" ? "Проверь сохранение" : cloudPhase === "offline" ? "Без связи" : saveStatus.tone === "saving" ? "Сохраняю…" : "Сохранено"}</strong><span className="save-state">{saveStatus.local}</span><span className="save-state">{saveStatus.cloud}{!cloudPending&&!cloudSaving&&lastCloudSavedAt&&cloudPhase==="ready"?` · ${new Intl.DateTimeFormat("ru-RU",{hour:"2-digit",minute:"2-digit"}).format(new Date(lastCloudSavedAt))}`:""}</span></div>{["offline","error"].includes(cloudPhase)&&<button className="row-action" disabled={cloudSaving} onClick={()=>void reloadCloud()}>Повторить</button>}<button className="row-action" onClick={()=>void supabase.auth.signOut()}>Выйти</button></div>
       <input ref={importRef} hidden type="file" accept="application/json,.json" onChange={importBackup} />
+      <MobileNavigation<View> active={view} onNavigate={navigateView} primary={[
+        { id: "dashboard", label: "Главная", glyph: "⌂" }, { id: "shifts", label: "Смены", glyph: "▤" },
+        { id: "people", label: "Состав", glyph: "♙" }, { id: "analytics", label: "Отчёты", glyph: "▥" },
+      ]} secondary={[
+        { id: "planning", label: "Месячный план", detail: "Назначения по бортам и ролям", glyph: "▦", group: "Планирование" },
+        { id: "actual", label: "Фактический план", detail: "Занятость по людям за месяц", glyph: "▦", group: "Планирование" },
+        { id: "crew", label: "Расстановка экипажей", glyph: "◎", group: "Планирование" },
+        { id: "training", label: "Подготовки", detail: "Периодические и лётные по сотрудникам", glyph: "▣", group: "Контроль" },
+        { id: "control", label: "Контрольный журнал", detail: "Сроки, рабочее время и отдых", glyph: "✓", group: "Контроль" },
+        { id: "personal", label: "Личные дела", glyph: "▣", group: "Контроль" },
+        { id: "documentation", label: "Документация и формы", glyph: "▤", group: "Служебное" },
+        { id: "import", label: "Импорт", glyph: "⇩", group: "Служебное" },
+        { id: "settings", label: "Настройки", glyph: "⚙", group: "Служебное" },
+      ]} />
     </header>
-    <MobileNavigation<View> active={view} onNavigate={navigateView} primary={[
-      { id: "dashboard", label: "Главная", glyph: "⌂" }, { id: "shifts", label: "Смены", glyph: "▤" },
-      { id: "planning", label: "План", glyph: "▦" }, { id: "control", label: "Контроль", glyph: "✓" },
-    ]} secondary={[
-      { id: "people", label: "Сотрудники", glyph: "♙" }, { id: "personal", label: "Личные дела", glyph: "▣" },
-      { id: "actual", label: "Фактический план", glyph: "▦" }, { id: "documentation", label: "Документация", glyph: "▤" },
-      { id: "analytics", label: "Аналитика", glyph: "◫" }, { id: "import", label: "Импорт", glyph: "⇩" },
-      { id: "settings", label: "Настройки", glyph: "⚙" },
-    ]} />
-    <main className="workspace">
+    <main className={`workspace ${view === "dashboard" || view === "shifts" ? "workspace-flight-desk" : ""} ${view === "dashboard" && data.people.length ? "workspace-training" : ""}`}>
       {legacyAvailable && <div className="report-scope-note" role="status">На устройстве сохранена локальная копия предыдущей версии. Она не привязана к аккаунту. Сохраните её файлом и при необходимости импортируйте в свой аккаунт после проверки. <button className="row-action" onClick={() => void readLegacyWorkspace().then((legacy) => { if (legacy) download("BaseShtab-before-account-separation.json", JSON.stringify(legacy, null, 2)); })}>Скачать прежнюю копию</button><button className="row-action" onClick={() => setLegacyAvailable(false)}>Скрыть</button></div>}
       <header className="topbar"><div className="topbar-title"><p className="eyebrow current-date">{new Intl.DateTimeFormat("ru-RU", { weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(new Date())}</p><h1>{viewTitle(view)}</h1></div>
-        <WorldClocks />
+        {view !== "dashboard" && view !== "shifts" && <WorldClocks />}
         <div className="top-actions">{!["dashboard", "documentation", "settings"].includes(view) && <button className="secondary-button" onClick={() => setView("dashboard")}>← На главную</button>}</div>
       </header>
       {!hydrated ? <Loading /> : view === "dashboard"
-        ? <Dashboard
+        ? <>
+          {data.people.length > 0 && <TrainingHome people={data.people} records={data.certifications} definitions={data.personalDocumentDefinitions} todayIso={todayIso}
+            onOpenPerson={(id) => { setPersonalTargetId(id); navigateView("personal"); }} onOpenTraining={() => navigateView("training")} />}
+          <details className="dashboard-legacy-overview" open={!data.people.length || undefined}>
+            <summary>Оперативная сводка, контроль и часы{alerts.length ? ` · замечаний: ${alerts.length}` : ""}</summary>
+            <WorldClocks />
+          <Dashboard
           people={data.people}
           shifts={monthSortedShifts}
           alerts={alerts}
@@ -1612,8 +1625,16 @@ function Workspace({ session }: { session: Session }) {
           onNavigate={navigateView}
           onOpenAlert={(alert) => { setControlFocus(alert.title); setView("control"); }}
         />
+          </details>
+        </>
         : view === "analytics"
-          ? <AnalyticsView people={data.people} shifts={expandedShifts} busyEntries={data.planBusyEntries} alerts={alerts} onNavigate={navigateView} />
+          ? <>
+            <section className="report-entry-links" aria-label="Отчёты и формы">
+              <button type="button" className="primary-button" disabled={!data.people.length} onClick={() => setReportFromNav(true)}>Отчёты по сменам и налёту</button>
+              <button type="button" className="secondary-button" onClick={() => navigateView("documentation")}>Формы и шаблоны</button>
+            </section>
+            <AnalyticsView people={data.people} shifts={expandedShifts} busyEntries={data.planBusyEntries} alerts={alerts} onNavigate={navigateView} />
+          </>
         : view === "import"
           ? <ImportCenterView counts={{ people: data.people.length, shifts: data.shifts.length, documents: data.certifications.length, baselines: data.flightBookBaselines.length }} onStart={(kind) => {
             if (kind === "backup") importRef.current?.click();
@@ -1658,7 +1679,8 @@ function Workspace({ session }: { session: Session }) {
               onDeleteTrash={permanentlyDeleteTrashItem}
             />
         : view === "shifts"
-          ? <ShiftsView
+          ? <>
+          <ShiftsView
             people={data.people}
             shifts={sortedShifts}
             assignments={data.planAssignments}
@@ -1667,7 +1689,10 @@ function Workspace({ session }: { session: Session }) {
             cumulativeFlightSource={data.cumulativeFlightSource}
             restMap={restMap}
             assumedCompliantRestIds={assumedCompliantRestIds}
-            onAdd={() => openNewShift()}
+            filters={journalFilters}
+            onFiltersChange={setJournalFilters}
+            onAdd={(date) => openNewShift({ personId: "", date })}
+            onOpenPlan={() => navigateView("planning")}
             onEdit={openShiftForEdit}
             onDelete={deleteShift}
             onDeleteFlight={deleteFlight}
@@ -1677,6 +1702,8 @@ function Workspace({ session }: { session: Session }) {
             onImport={importWorkTime}
             onNotify={setToast}
           />
+          <details className="dashboard-legacy-overview"><summary>Оперативные часы</summary><WorldClocks /></details>
+          </>
           : view === "crew"
             ? <CrewDeploymentView people={data.people} assignments={data.planAssignments} shifts={expandedShifts} readiness={readinessByPerson} onOpenPlan={(assignment) => { setPlanEditRequest(assignment ? { kind: "assignment", id: assignment.id } : null); setView("planning"); }} />
           : view === "training"
@@ -1750,6 +1777,7 @@ function Workspace({ session }: { session: Session }) {
       onSubmit={saveShift}
       onDelete={shiftModal === "new" ? undefined : () => deleteShift(shiftModal)}
     />}
+    {reportFromNav && <FlightReportModal people={data.people} shifts={data.shifts} externalFlights={data.externalFlightRecords} cumulativeFlightSource={data.cumulativeFlightSource} assignments={data.planAssignments} busyEntries={data.planBusyEntries} onClose={() => setReportFromNav(false)} onNotify={setToast} />}
     {aviabitModal && <ImportAviabitModal people={data.people} onClose={() => setAviabitModal(false)} onSubmit={importAviabit} />}
     {workTimeImportModal && <WorkTimeImportModal people={data.people} shifts={data.shifts} onClose={() => setWorkTimeImportModal(false)} onSubmit={(records) => { importWorkTime(records); setWorkTimeImportModal(false); }} />}
     {backupPreview&&!syncConflict&&<BackupPreviewDialog filename={backupPreview.filename} current={data as unknown as Record<string,unknown>} restored={backupPreview.data as unknown as Record<string,unknown>} busy={restoreBusy} error={restoreError} onCancel={()=>setBackupPreview(null)} onConfirm={()=>void confirmBackupRestore()}/>}
@@ -1758,18 +1786,17 @@ function Workspace({ session }: { session: Session }) {
   </div>;
 }
 
-function NavButton({ active, onClick, label, glyph }: { active: boolean; onClick: () => void; label: string; glyph: string }) { return <button className={active ? "active" : ""} onClick={onClick}><span>{glyph}</span>{label}</button>; }
 function viewTitle(view: View): string {
   return {
     dashboard: "Оперативная информация",
-    shifts: "Полётные смены",
+    shifts: "Смены",
     people: "Сотрудники",
     personal: "Личные дела",
     control: "Контрольный журнал",
     crew: "Расстановка экипажей",
     training: "Матрица подготовки",
     import: "Единый центр импорта",
-    analytics: "Документация и аналитика",
+    analytics: "Отчёты",
     planning: "Месячный план",
     actual: "Фактический план",
     documentation: "Документация",
@@ -1951,6 +1978,9 @@ function ShiftsView({
   cumulativeFlightSource,
   restMap,
   assumedCompliantRestIds,
+  filters,
+  onFiltersChange,
+  onOpenPlan,
   onAdd,
   onEdit,
   onDelete,
@@ -1969,7 +1999,10 @@ function ShiftsView({
   cumulativeFlightSource: SourceWorkbookData | null;
   restMap: Map<string, number>;
   assumedCompliantRestIds: Set<string>;
-  onAdd: () => void;
+  filters: { dateFrom: string; dateTo: string; personId: string };
+  onFiltersChange: (filters: { dateFrom: string; dateTo: string; personId: string }) => void;
+  onOpenPlan: () => void;
+  onAdd: (date: string) => void;
   onEdit: (shift: Shift) => void;
   onDelete: (shift: Shift) => void;
   onDeleteFlight: (shift: Shift, segmentId: string) => void;
@@ -1980,9 +2013,21 @@ function ShiftsView({
   onNotify: (message: string) => void;
 }) {
   const today = new Date();
-  const [dateFrom, setDateFrom] = useState(localIsoDate(new Date(today.getFullYear(), today.getMonth(), 1)));
-  const [dateTo, setDateTo] = useState(localIsoDate(new Date(today.getFullYear(), today.getMonth() + 1, 0)));
-  const [personId, setPersonId] = useState("");
+  const { dateFrom, dateTo, personId } = filters;
+  const setDateFrom = (value: string) => onFiltersChange({ ...filters, dateFrom: value });
+  const setDateTo = (value: string) => onFiltersChange({ ...filters, dateTo: value });
+  const setPersonId = (value: string) => onFiltersChange({ ...filters, personId: value });
+  const todayDate = localIsoDate(today);
+  const day = dateFrom && dateFrom === dateTo ? dateFrom : "";
+  const weekAnchor = new Date(`${day || todayDate}T12:00:00`);
+  const weekMonday = new Date(weekAnchor);
+  weekMonday.setDate(weekMonday.getDate() - (weekMonday.getDay() + 6) % 7);
+  const week = Array.from({ length: 7 }, (_, index) => {
+    const date = new Date(weekMonday);
+    date.setDate(weekMonday.getDate() + index);
+    return date;
+  });
+  const [showTable, setShowTable] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [flightTaskImportOpen, setFlightTaskImportOpen] = useState(false);
@@ -2003,24 +2048,51 @@ function ShiftsView({
     || people.find((item) => item.id === left.personId)?.name.localeCompare(people.find((item) => item.id === right.personId)?.name ?? "", "ru-RU") || 0
   );
   const dateCells = groupedDateCells(journalRows.map((row) => ({ date: row.date })));
+  const dailySources = day ? [...new Map(filtered.map((shift) => {
+    const source = sourceShifts.get(shift.linkedSourceShiftId ?? shift.id) ?? shift;
+    return [source.id, source] as const;
+  })).values()].sort((left, right) => (left.start || "99:99").localeCompare(right.start || "99:99")) : [];
+  const dailyFlights = dailySources.filter((shift) => shift.activity === "flight").length;
+  function showDay(date: string) {
+    onFiltersChange({ ...filters, dateFrom: date, dateTo: date });
+    setShowTable(false);
+  }
   function showCurrentMonth() {
-    setDateFrom(localIsoDate(new Date(today.getFullYear(), today.getMonth(), 1)));
-    setDateTo(localIsoDate(new Date(today.getFullYear(), today.getMonth() + 1, 0)));
+    onFiltersChange({ ...filters, dateFrom: localIsoDate(new Date(today.getFullYear(), today.getMonth(), 1)), dateTo: localIsoDate(new Date(today.getFullYear(), today.getMonth() + 1, 0)) });
   }
-  function showToday() {
-    const value = localIsoDate(today);
-    setDateFrom(value); setDateTo(value);
+  function showAdjacentWeek(offset: number) {
+    const date = new Date(weekAnchor);
+    date.setDate(date.getDate() + 7 * offset);
+    showDay(localIsoDate(date));
   }
-  function showAdjacentMonth(offset: number) {
-    const reference = /^\d{4}-\d{2}-\d{2}$/.test(dateFrom) ? new Date(`${dateFrom}T12:00:00`) : today;
-    const target = new Date(reference.getFullYear(), reference.getMonth() + offset, 1);
-    setDateFrom(localIsoDate(target));
-    setDateTo(localIsoDate(new Date(target.getFullYear(), target.getMonth() + 1, 0)));
-  }
-  return <><section className="panel table-panel"><div className="panel-heading"><div><p className="eyebrow">Единый журнал</p><h2>Смены за выбранный период</h2></div><div className="journal-heading-actions"><button className="secondary-button" disabled={!people.length} onClick={() => setFlightTaskImportOpen(true)}>Импорт полётного задания</button><button className="secondary-button" disabled={!people.length} onClick={() => setImportOpen(true)}>Импорт рабочего времени</button><button className="secondary-button pdf-button" disabled={!people.length} onClick={() => setReportOpen(true)}>Отчёт PDF</button><button className="primary-button" disabled={!people.length} onClick={onAdd}>+ Новая смена</button></div></div>
-    <div className="journal-filters"><Field label="Период с"><input type="date" value={dateFrom} onChange={(event) => setDateFrom(event.target.value)} /></Field><Field label="Период по"><input type="date" value={dateTo} onChange={(event) => setDateTo(event.target.value)} /></Field><Field label="Сотрудник"><select value={personId} onChange={(event) => setPersonId(event.target.value)}><option value="">Все сотрудники</option>{people.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}</select></Field><div className="quick-filters"><button className="secondary-button" onClick={showToday}>Сегодня</button><button className="secondary-button month-arrow" title="Предыдущий месяц" aria-label="Предыдущий месяц" onClick={() => showAdjacentMonth(-1)}>←</button><button className="secondary-button" onClick={showCurrentMonth}>Текущий месяц</button><button className="secondary-button month-arrow" title="Следующий месяц" aria-label="Следующий месяц" onClick={() => showAdjacentMonth(1)}>→</button></div></div>
-    <div className="journal-summary">Показано строк: <strong>{journalRows.length}</strong>{dateFrom === dateTo ? ` · ${formatDate(dateFrom)}` : ` · ${formatDate(dateFrom)} — ${formatDate(dateTo)}`}</div>
-    {!journalRows.length ? <div className="panel-empty tall">За выбранный период смен нет.</div> : <ResizableJournalTable><tbody>{journalRows.map((row, rowIndex) => {
+  const addButton = <button className="primary-button journal-add" disabled={!people.some((person) => person.active)} onClick={() => onAdd(day || todayDate)}>+ Добавить запись</button>;
+  return <><section className="roster-journal panel table-panel"><div className="panel-heading"><div><p className="eyebrow">Единый журнал</p><h2>{day ? `${formatDate(day)} · факт` : "Смены за выбранный период"}</h2></div><div className="journal-heading-actions"><button type="button" className="secondary-button" onClick={onOpenPlan}>Месячный план</button>{addButton}</div></div>
+    <div className="journal-week" aria-label="Смены по дням">
+      <button type="button" aria-label="Предыдущая неделя" onClick={() => showAdjacentWeek(-1)}>‹</button>
+      {week.map((date) => {
+        const iso = localIsoDate(date);
+        return <button key={iso} type="button" aria-label={formatDate(iso)} aria-pressed={day === iso} onClick={() => showDay(iso)}><span>{new Intl.DateTimeFormat("ru-RU", { weekday: "short" }).format(date)}</span><strong>{date.getDate()}</strong></button>;
+      })}
+      <button type="button" aria-label="Следующая неделя" onClick={() => showAdjacentWeek(1)}>›</button>
+    </div>
+    <details className="journal-options"><summary>Фильтры, отчёты и импорт</summary>
+      <div className="journal-filters"><Field label="Период с"><input type="date" value={dateFrom} onChange={(event) => setDateFrom(event.target.value)} /></Field><Field label="Период по"><input type="date" value={dateTo} onChange={(event) => setDateTo(event.target.value)} /></Field><Field label="Сотрудник"><select value={personId} onChange={(event) => setPersonId(event.target.value)}><option value="">Все сотрудники</option>{people.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}</select></Field><div className="journal-options-actions"><button className="secondary-button" onClick={() => showDay(todayDate)}>Сегодня</button><button className="secondary-button" onClick={showCurrentMonth}>Текущий месяц</button><button className="secondary-button pdf-button" disabled={!people.length} onClick={() => setReportOpen(true)}>Отчёт PDF</button><button className="secondary-button" disabled={!people.length} onClick={() => setFlightTaskImportOpen(true)}>Импорт полётного задания</button><button className="secondary-button" disabled={!people.length} onClick={() => setImportOpen(true)}>Импорт рабочего времени</button></div></div>
+    </details>
+    {day ? <>
+      <div className="journal-summary">Полётные смены: <strong>{dailyFlights}</strong> · Другие записи: <strong>{dailySources.length - dailyFlights}</strong></div>
+      {dailySources.length > 0 && <ul className="journal-day-list">{dailySources.map((shift) => {
+        const primary = people.find((person) => person.id === shift.personId);
+        const linked = [...new Set(shift.segments.flatMap((segment) => segment.commanderPersonId ? [segment.commanderPersonId] : []))]
+          .map((id) => people.find((person) => person.id === id)?.name).filter(Boolean);
+        const aircraft = [...new Set(shift.segments.map((seg) => [seg.aircraftType, seg.aircraft].filter(Boolean).join(" · ")).filter(Boolean))].join(" / ");
+        const flight = shift.segments.reduce((sum, segment) => sum + segment.flightMinutes, 0);
+        const isSplit = shift.segments.some((segment) => segment.splitShift);
+        return <li key={shift.id}><button type="button" aria-label={`Изменить: ${primary?.name ?? "сотрудник"}, ${activityLabels[shift.activity]}`} onClick={() => onEdit(shift)}><span><strong>{primary?.name ?? "Сотрудник не найден"}</strong><span>{[activityLabels[shift.activity], aircraft, isSplit ? "Разделённая смена" : ""].filter(Boolean).join(" · ")}</span>{linked.length > 0 && <small>Экипаж: {linked.join(", ")} · одна смена</small>}{shift.start && <small>Начало {shift.start}</small>}</span>{shift.activity === "flight" && <span className="journal-day-flight"><strong>{formatDuration(flight)}</strong><small>Налёт</small></span>}</button></li>;
+      })}</ul>}
+      {dailySources.length > 0 && <button className="secondary-button journal-full-toggle" type="button" aria-expanded={showTable} onClick={() => setShowTable((value) => !value)}>{showTable ? "Скрыть подробную таблицу" : "Подробная таблица"}</button>}
+      {!dailySources.length && <div className="panel-empty tall">За выбранный день записей нет.</div>}
+    </> : <div className="journal-summary">Показано строк: <strong>{journalRows.length}</strong> · {formatDate(dateFrom)} — {formatDate(dateTo)}</div>}
+    {(!day || showTable) && (!journalRows.length ? <div className="panel-empty tall">За выбранный период смен нет.</div> : <ResizableJournalTable><tbody>{journalRows.map((row, rowIndex) => {
       const person = people.find((item) => item.id === row.personId);
       if (row.kind === "actual") {
         const { shift, sourceShift, segment, segmentIndex } = row;
@@ -2049,7 +2121,7 @@ function ShiftsView({
         return <tr data-date={formatDate(row.date)} className="planned-row" key={`assignment-${row.assignment.id}`}>{dateCells[rowIndex].showDate && <td className="journal-date-cell" rowSpan={dateCells[rowIndex].rowSpan}>{formatDate(row.date)}</td>}<td data-label="Сотрудник"><strong>{person?.name ?? "—"}</strong></td><td data-label="Занятость"><span className="journal-activity">{plannedActivity}<span className="source-pill">Из месячного плана</span></span></td><td data-label="Полётное время">—</td><td data-label="ВС / кресло"><span className="aircraft-cell"><strong>{[aircraftType, row.assignment.aircraft].filter(Boolean).join(" · ")}</strong><small>{planRoleLabels[row.assignment.role]}</small></span></td><td data-label="Цель">—</td><td data-label="Рабочее время">—</td><td data-label="Ночь / посадки">—</td><td data-label="Отдых">—</td><td className="note-cell journal-note-col" data-label="Примечание">{plannedActivity} · месячный план</td><td className="journal-actions-col" data-label="Действия"><div className="row-actions"><button onClick={() => onEditPlan({ kind: "assignment", id: row.assignment.id })}>Изменить</button><button className="delete" onClick={() => { if (window.confirm(`Удалить назначение ${person?.name ?? "сотрудника"} на ${row.assignment.aircraft} за ${formatDate(row.date)}?`)) onDeletePlanAssignment(row.assignment.id); }}>Удалить</button></div></td></tr>;
       }
       return <tr data-date={formatDate(row.date)} className="planned-row" key={`busy-${row.entry.id}-${row.date}`}>{dateCells[rowIndex].showDate && <td className="journal-date-cell" rowSpan={dateCells[rowIndex].rowSpan}>{formatDate(row.date)}</td>}<td data-label="Сотрудник"><strong>{person?.name ?? "—"}</strong></td><td data-label="Занятость"><span className="journal-activity">{planBusyLabels[row.entry.activity]}<span className="source-pill">Из месячного плана</span></span></td><td data-label="Полётное время">—</td><td data-label="ВС / кресло">—</td><td data-label="Цель">—</td><td data-label="Рабочее время">—</td><td data-label="Ночь / посадки">—</td><td data-label="Отдых">—</td><td className="note-cell journal-note-col" data-label="Примечание">{row.entry.note || "Из месячного плана"}</td><td className="journal-actions-col" data-label="Действия"><div className="row-actions"><button onClick={() => onEditPlan({ kind: "busy", id: row.entry.id })}>Изменить</button><button className="delete" onClick={() => { if (window.confirm(`Удалить занятость «${planBusyLabels[row.entry.activity]}» за ${formatDate(row.date)}?`)) onDeletePlanBusy(row.entry.id); }}>Удалить</button></div></td></tr>;
-    })}</tbody></ResizableJournalTable>}
+    })}</tbody></ResizableJournalTable>)}
   </section>{reportOpen && <FlightReportModal people={people} shifts={shifts} externalFlights={externalFlights} cumulativeFlightSource={cumulativeFlightSource} assignments={assignments} busyEntries={busyEntries} onClose={() => setReportOpen(false)} onNotify={onNotify} />}{importOpen && <WorkTimeImportModal people={people} shifts={shifts} onClose={() => setImportOpen(false)} onSubmit={(records) => { onImport(records); setImportOpen(false); }} />}{flightTaskImportOpen && <FlightTaskImportModal people={people} onClose={() => setFlightTaskImportOpen(false)} onSubmit={(records) => { onImport(records); setFlightTaskImportOpen(false); onNotify("Полётное задание проверено и добавлено в Единый журнал."); }} />}</>;
 }
 
@@ -2457,6 +2529,31 @@ function ShiftModal({
       segment.splitGroupId ? item.splitGroupId !== segment.splitGroupId : item.id !== segment.id));
   }
 
+  const normalizedDraftSegments: Segment[] = activity === "flight" ? segments.map((item) => ({
+      id: item.id,
+      aircraft: item.aircraft.trim(),
+      aircraftType: item.aircraftType.trim(),
+      seat: item.seat,
+      commanderPersonId: item.seat === "Пилот-инструктор" || item.crewPairing === "pic_pilot" ? item.commanderPersonId : undefined,
+      crewPairing: item.seat === "Пилот-инструктор" ? "instructor_commander" : item.crewPairing === "pic_pilot" ? "pic_pilot" : undefined,
+      purpose: item.purpose,
+      dutyStart: normalizeTime(item.dutyStart, true),
+      dutyEnd: normalizeTime(item.dutyEnd, true),
+      flightMinutes: parseDuration(normalizeTime(item.flight) || "00:00"),
+      nightMinutes: parseDuration(normalizeTime(item.night) || "00:00"),
+      dayLandings: Math.max(0, Math.floor(Number(item.dayLandings) || 0)),
+      nightLandings: Math.max(0, Math.floor(Number(item.nightLandings) || 0)),
+      excludedWorkMinutes: item.excludeFromWork
+        ? parseDuration(normalizeTime(item.excludedWork) || "00:00")
+        : 0,
+      splitShift: item.splitShift,
+      splitGroupId: item.splitGroupId,
+      splitPart: item.splitPart,
+    })) : [];
+  const hasDraftTime = normalizedDraftSegments.length > 0
+    && normalizedDraftSegments.every((segment) => segment.dutyStart && segment.dutyEnd && segment.dutyStart !== segment.dutyEnd
+      && (segment.excludedWorkMinutes ?? 0) <= segmentDutyMinutes(segment))
+    && !segments.some((segment) => (segment.flight && !normalizeTime(segment.flight)) || (segment.excludeFromWork && segment.excludedWork && !normalizeTime(segment.excludedWork)));
   function submit(event: FormEvent) {
     event.preventDefault();
     if (!personId) { setError("Выберите сотрудника."); return; }
@@ -2505,27 +2602,7 @@ function ShiftModal({
     if (activity === "flight" && segments.some((item) => (item.flight && !normalizeTime(item.flight)) || (item.night && !normalizeTime(item.night)))) { setError("Проверьте полётное и ночное время."); return; }
     if (activity === "flight" && segments.some((item) => !/^\d*$/.test(item.dayLandings) || !/^\d*$/.test(item.nightLandings))) { setError("Количество посадок указывается целым неотрицательным числом."); return; }
     if (activity === "flight" && segments.some((item) => item.excludeFromWork && item.excludedWork && !normalizeTime(item.excludedWork))) { setError("Проверьте время, которое не учитывается в рабочем времени."); return; }
-    const safeSegments: Segment[] = activity === "flight" ? segments.map((item) => ({
-      id: item.id,
-      aircraft: item.aircraft.trim(),
-      aircraftType: item.aircraftType.trim(),
-      seat: item.seat,
-      commanderPersonId: item.seat === "Пилот-инструктор" || item.crewPairing === "pic_pilot" ? item.commanderPersonId : undefined,
-      crewPairing: item.seat === "Пилот-инструктор" ? "instructor_commander" : item.crewPairing === "pic_pilot" ? "pic_pilot" : undefined,
-      purpose: item.purpose,
-      dutyStart: normalizeTime(item.dutyStart, true),
-      dutyEnd: normalizeTime(item.dutyEnd, true),
-      flightMinutes: parseDuration(normalizeTime(item.flight) || "00:00"),
-      nightMinutes: parseDuration(normalizeTime(item.night) || "00:00"),
-      dayLandings: Math.max(0, Math.floor(Number(item.dayLandings) || 0)),
-      nightLandings: Math.max(0, Math.floor(Number(item.nightLandings) || 0)),
-      excludedWorkMinutes: item.excludeFromWork
-        ? parseDuration(normalizeTime(item.excludedWork) || "00:00")
-        : 0,
-      splitShift: item.splitShift,
-      splitGroupId: item.splitGroupId,
-      splitPart: item.splitPart,
-    })) : [];
+    const safeSegments = normalizedDraftSegments;
     if (activity === "flight" && safeSegments.some((item) => (item.excludedWorkMinutes ?? 0) > segmentDutyMinutes(item))) {
       setError("Неучитываемое время не может превышать продолжительность соответствующей части смены.");
       return;
@@ -2553,9 +2630,11 @@ function ShiftModal({
   }
 
   return <Modal title={shift ? "Редактирование записи" : "Новая запись"} subtitle={shift?.periodId ? "Изменения применятся ко всему связанному периоду" : "Данные о выполненной занятости"} onClose={onClose} wide>
-    <form onSubmit={submit} className="form-stack">
-      <Field label="Сотрудник"><select required value={personId} onChange={(event) => changePerson(event.target.value)}><option value="">Выберите сотрудника</option>{people.filter((person) => person.active || person.id === shift?.personId).map((person) => <option key={person.id} value={person.id}>{person.name}{!person.active ? " · архив" : ""}</option>)}</select></Field>
-      <Field label="Вид занятости"><div className="activity-grid">{Object.entries(activityLabels).map(([key, label]) => <button type="button" key={key} className={activity === key ? "selected" : ""} onClick={() => { setActivity(key as Activity); setError(""); }}>{label}</button>)}</div></Field>
+    <form onSubmit={submit} className="form-stack compact-shift-form">
+      <div className="form-grid two shift-form-basics">
+        <Field label="Вид занятости"><select value={activity} onChange={(event) => { setActivity(event.target.value as Activity); setError(""); }}>{Object.entries(activityLabels).map(([key, label]) => <option value={key} key={key}>{label}</option>)}</select></Field>
+        <Field label="Сотрудник"><select required value={personId} onChange={(event) => changePerson(event.target.value)}><option value="">Выберите сотрудника</option>{people.filter((person) => person.active || person.id === shift?.personId).map((person) => <option key={person.id} value={person.id}>{person.name}{!person.active ? " · архив" : ""}</option>)}</select></Field>
+      </div>
       {supportsPeriod ? <div className="form-grid two"><Field label="Период с"><input required type="date" value={date} onChange={(event) => { setDate(event.target.value); if (dateTo < event.target.value) setDateTo(event.target.value); }} /></Field><Field label="Период по" hint="Каждый календарный день"><input required type="date" min={date} value={dateTo} onChange={(event) => setDateTo(event.target.value)} /></Field></div> : <Field label="Дата"><input required type="date" value={date} onChange={(event) => { setDate(event.target.value); setDateTo(event.target.value); }} /></Field>}
       {usesTime(activity) && activity !== "flight" && <div className="form-grid two"><Field label="Начало" hint="Например, 0830 → 08:30"><TimeEntry required clock value={start} onChange={setStart} /></Field><Field label="Рабочее время" hint="Например, 800 → 08:00"><TimeEntry required value={work} onChange={setWork} /></Field></div>}
       {activity === "flight" && <div className="segments">
@@ -2594,8 +2673,9 @@ function ShiftModal({
       {activity === "flight" && factualReadinessNotices.length > 0 && <div className="precheck-warning"><strong>Требуется проверка допуска</strong><span>{factualReadinessNotices.map((item) => `${item.label}: ${item.detail}`).join("; ")}. Фактическую смену можно сохранить — предупреждение останется в контроле.</span></div>}
       {supportsPeriod && <div className="report-scope-note">{activity === "periodic_training" ? "Время начала и рабочее время не указываются. Отдых между периодической подготовкой и полётной сменой принимается соответствующим установленным нормам. Каждое воскресенье внутри периода будет автоматически отмечено как «Выходной». " : ""}Запись будет показана отдельно за каждый календарный день периода. Редактирование или удаление одного дня откроет весь связанный период.</div>}
       {error && <div className="form-error">{error}</div>}
-      <Field label="Примечание"><textarea value={note} onChange={(event) => setNote(event.target.value)} placeholder="Проверка, тренаж, особые обстоятельства…" /></Field>
-      <div className="form-actions split">{onDelete && <button type="button" className="danger-button" onClick={onDelete}>{shift?.periodId ? "Удалить период" : "Удалить запись"}</button>}<span /><button type="button" className="secondary-button" onClick={onClose}>Отмена</button><button type="submit" className="primary-button">{supportsPeriod ? "Сохранить период" : "Сохранить запись"}</button></div>
+      <details className="shift-field-details" open={Boolean(shift?.note || shift?.periodNote) || undefined}><summary>Примечание</summary><Field label="Примечание к записи"><textarea value={note} onChange={(event) => setNote(event.target.value)} placeholder="Проверка, тренаж, особые обстоятельства…" /></Field></details>
+      {activity === "flight" && <div className="draft-shift-totals" aria-label="Итого по записи"><span>Рабочее: <strong>{hasDraftTime ? formatDuration(flightWorkMinutes(normalizedDraftSegments)) : "—"}</strong></span><span>Полётное: <strong>{hasDraftTime ? formatDuration(normalizedDraftSegments.reduce((sum, segment) => sum + segment.flightMinutes, 0)) : "—"}</strong></span></div>}
+      <div className="form-actions split">{onDelete && <button type="button" className="danger-button" onClick={onDelete}>{shift?.periodId ? "Удалить период" : "Удалить запись"}</button>}<span /><button type="button" className="secondary-button" onClick={onClose}>Отмена</button><button type="submit" className="primary-button">{supportsPeriod ? "Сохранить период" : "Сохранить в журнал"}</button></div>
     </form>
   </Modal>;
 }
@@ -2631,15 +2711,18 @@ function SegmentDraftFields({
   return <section className={partLabel ? "split-part-card" : ""}>
     {partLabel && <div className="split-part-heading"><strong>{partLabel}</strong><span>{segment.splitPart === 1 ? "до перерыва" : "после перерыва"}</span></div>}
     <div className="segment-field-grid">
-      <Field label="Начало смены" hint="0830 → 08:30"><TimeEntry required clock value={segment.dutyStart} onChange={(value) => onChange({ dutyStart: value })} /></Field>
-      <Field label="Конец смены" hint="1630 → 16:30"><TimeEntry required clock value={segment.dutyEnd} onChange={(value) => onChange({ dutyEnd: value })} /></Field>
+      <Field label="Тип ВС"><select required disabled={!personSelected || !selectedAircraftTypes.length} value={segment.aircraftType} onChange={(event) => onChange({ aircraftType: event.target.value, aircraft: "", commanderPersonId: undefined, crewPairing: undefined })}><option value="">{!personSelected ? "Сначала выберите сотрудника" : selectedAircraftTypes.length ? "Выберите тип ВС" : "Нет указанных типов ВС"}</option>{selectedAircraftTypes.map((type) => <option key={type} value={type}>{type}</option>)}</select></Field>
+      <Field label="Бортовой №"><AircraftNumberSelect fleet={fleet} aircraftType={segment.aircraftType} value={segment.aircraft} onChange={(value) => onChange({ aircraft: value, commanderPersonId: undefined, crewPairing: undefined })} /></Field>
       <Field label="Кресло"><select value={segment.seat} onChange={(event) => { const seat = event.target.value as Seat; onChange({ seat, commanderPersonId: undefined, crewPairing: seat === "Пилот-инструктор" ? "instructor_commander" : undefined }); }}>{seatOptions.map((seat) => <option key={seat}>{seat}</option>)}</select></Field>
       {segment.seat === "Пилот-инструктор" && <Field label="КВС в экипаже" hint="Запись появится у обоих сотрудников"><select required={isAw139Crew} value={segment.commanderPersonId ?? ""} onChange={(event) => onChange({ commanderPersonId: event.target.value || undefined })}><option value="">{isAw139Crew ? "Выберите КВС" : "Не указывать КВС"}</option>{commanderOptions.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}</select></Field>}
       {segment.seat === "КВС" && isAw139Crew && <Field label="Пилот в экипаже" hint="Налёт обоим будет учтён как КВС"><select required value={segment.crewPairing === "pic_pilot" ? segment.commanderPersonId ?? "" : ""} onChange={(event) => onChange({ commanderPersonId: event.target.value || undefined, crewPairing: event.target.value ? "pic_pilot" : undefined })}><option value="">Выберите пилота</option>{commanderOptions.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}</select></Field>}
-      <Field label="Тип ВС"><select required disabled={!personSelected || !selectedAircraftTypes.length} value={segment.aircraftType} onChange={(event) => onChange({ aircraftType: event.target.value, aircraft: "", commanderPersonId: undefined, crewPairing: undefined })}><option value="">{!personSelected ? "Сначала выберите сотрудника" : selectedAircraftTypes.length ? "Выберите тип ВС" : "Нет указанных типов ВС"}</option>{selectedAircraftTypes.map((type) => <option key={type} value={type}>{type}</option>)}</select></Field>
-      <Field label="Бортовой №"><AircraftNumberSelect fleet={fleet} aircraftType={segment.aircraftType} value={segment.aircraft} onChange={(value) => onChange({ aircraft: value, commanderPersonId: undefined, crewPairing: undefined })} /></Field>
-      <Field label="Цель"><select value={segment.purpose} onChange={(event) => onChange({ purpose: event.target.value })}>{flightPurposes.map((purpose) => <option key={purpose}>{purpose}</option>)}</select></Field>
+      <Field label="Начало смены" hint="0830 → 08:30"><TimeEntry required clock value={segment.dutyStart} onChange={(value) => onChange({ dutyStart: value })} /></Field>
+      <Field label="Конец смены" hint="1630 → 16:30"><TimeEntry required clock value={segment.dutyEnd} onChange={(value) => onChange({ dutyEnd: value })} /></Field>
       <Field label="Полётное" hint="0130 → 01:30"><TimeEntry value={segment.flight} onChange={(value) => onChange({ flight: value })} /></Field>
+      <Field label="Цель"><select value={segment.purpose} onChange={(event) => onChange({ purpose: event.target.value })}>{flightPurposes.map((purpose) => <option key={purpose}>{purpose}</option>)}</select></Field>
+      <details className="shift-field-details segment-details" open={Boolean((segment.night && segment.night !== "00:00") || Number(segment.dayLandings) || Number(segment.nightLandings) || segment.excludeFromWork) || undefined}>
+        <summary>Ночь, посадки и неучитываемое время</summary>
+        <div className="segment-field-grid segment-extra-fields">
       <Field label="Ночь" hint="0045 → 00:45"><TimeEntry value={segment.night} onChange={(value) => onChange({ night: value })} /></Field>
       <fieldset className="landing-count-field">
         <legend>Посадки <small>день / ночь</small></legend>
@@ -2653,6 +2736,8 @@ function SegmentDraftFields({
         excludedWork: event.target.checked ? segment.excludedWork : "00:00",
       })} /><span>В рабочее время не учитывается</span></label>
       {segment.excludeFromWork && <Field label="Не учитывать" hint="Необязательно, например 0130"><TimeEntry value={segment.excludedWork} onChange={(value) => onChange({ excludedWork: value })} /></Field>}
+        </div>
+      </details>
     </div>
   </section>;
 }
