@@ -218,7 +218,7 @@ export function MonthlyPlanView({
         <label><input type="checkbox" checked={autoOptions.night} onChange={e=>onAutoOptionsChange({...autoOptions,night:e.target.checked})} /> Нужен ночной допуск</label>
       </div>
       <p className="report-scope-note">Факт заменяет план. Ручные назначения закреплены; автоматические пересчитываются по допускам, документам, занятости и отдыху. Расчётные дни отдыха распределены по циклу 6/2. Автоплан не создаёт фактических смен; время дня выше используется только для проверки планового отдыха.</p></details>
-      {autoOptions.enabled && autoPlan.vacancies.length>0 && <details className="auto-plan-vacancies"><summary>Не заполнено мест: {autoPlan.vacancies.length}</summary>{autoPlan.vacancies.map(v=><p key={`${v.date}:${v.aircraft}:${v.role}`}><strong>{v.date} — {v.aircraft}, {planRoleLabels[v.role]}</strong>: {v.reason}</p>)}</details>}
+      {autoOptions.enabled && autoPlan.vacancies.length>0 && <details className="auto-plan-vacancies"><summary>За месяц не заполнено: {autoPlan.vacancies.length}</summary>{autoPlan.vacancies.map(v=><p key={`${v.date}:${v.aircraft}:${v.role}`}><strong>{v.date} — {v.aircraft}, {planRoleLabels[v.role]}</strong>: {v.reason}</p>)}</details>}
       <div className="plan-summary">
         <strong>{monthLabel(month)}</strong>
         <span>Назначений: {monthAssignments.length}</span>

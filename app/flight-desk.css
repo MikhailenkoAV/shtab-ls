@@ -1,0 +1,298 @@
+@font-face{font-family:Plex Desk;src:url("./flight-desk-fonts/IBMPlexSans_400Regular.ttf") format("truetype");font-weight:400 600;font-display:swap}
+@font-face{font-family:Plex Desk;src:url("./flight-desk-fonts/IBMPlexSans_700Bold.ttf") format("truetype");font-weight:650 900;font-display:swap}
+
+/* «Лётная доска»: porcelain work surface, midnight rail, one operational amber. */
+.flight-board{
+  --desk-paper:#f4f3ec;
+  --desk-sheet:#fffefa;
+  --desk-deep:#102738;
+  --desk-ink:#142c3c;
+  --desk-dim:#49606d;
+  --desk-rule:#c9d1cf;
+  --desk-amber:#8f431d;
+  --desk-copper:#edae68;
+  --desk-focus:#276985;
+  --navy:var(--desk-deep);--ink:var(--desk-ink);--surface:var(--desk-sheet);
+  --line:var(--desk-rule);--muted:var(--desk-dim);--canvas:var(--desk-paper);
+  --teal:#16586a;--red:#a64028;--green:#22664b;--shadow:none;
+  min-height:100vh;background:var(--desk-paper);color:var(--desk-ink);
+  font-family:Plex Desk,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums;
+}
+.flight-board :is(button,input,select,textarea):focus-visible,.flight-board a:focus-visible{
+  outline:2px solid var(--desk-focus);outline-offset:3px;
+}
+.flight-board .app-header{
+  color:#e7f2ef;background:var(--desk-deep);box-shadow:none;
+  border-bottom:1px solid #405767;
+}
+.flight-board .brand .brand-mark{
+  background:#e9efea;border-radius:4px;border:0;box-shadow:none;width:36px;height:36px;
+}
+.flight-board .brand .brand-mark img{width:29px;height:29px}
+.flight-board .brand strong{font-size:20px;letter-spacing:-.03em}
+.flight-board .brand span{color:#acc5cc;letter-spacing:.07em;text-transform:none;font-size:12px}
+.flight-board .header-status{border-color:#425765;background:#0e2230;border-radius:3px;color:#e7f2ef;box-shadow:none}
+.flight-board .header-status :is(strong,span,.row-action){color:#e4efed}
+.flight-board .header-status .save-state{color:#a7c3ca}
+.flight-board .header-status .status-dot{box-shadow:none}
+.flight-desk-desktop-links{display:none}
+.flight-board .workspace{background:var(--desk-paper);padding:16px clamp(14px,2.4vw,36px) 28px}
+.flight-board .workspace .flight-board-top{
+  display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"clocks clocks" "title action";
+  align-items:end;gap:12px;margin:0 0 16px;
+}
+.flight-board .flight-board-top .world-clocks{
+  grid-area:clocks;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;
+  justify-self:stretch;width:100%;margin:0;padding:0;border-bottom:1px solid #496878;background:#153447;color:#e3efec;
+}
+.flight-board .clock-card{
+  min-width:0;margin:0;padding:7px 14px 8px;display:grid;grid-template-columns:auto 1fr;gap:10px;align-items:center;
+  text-align:left;border:0;border-right:1px solid #496878;border-radius:0;background:transparent;
+  box-shadow:none;backdrop-filter:none;
+}
+.flight-board .clock-card:last-child{border-right:0}
+.flight-board .clock-card span{margin:0;color:#a8c9ce;font-size:11px;letter-spacing:.035em;text-transform:none}
+.flight-board .clock-card strong{
+  justify-self:end;color:#f1f8f4;font:700 clamp(14px,1.8vw,22px)/1.1 ui-monospace,"Consolas",monospace;
+  letter-spacing:0;font-variant-numeric:tabular-nums;
+}
+.flight-board .flight-board-top .topbar-title{grid-area:title;min-width:0}
+.flight-board .flight-board-top .top-actions{grid-area:action}
+.flight-board .flight-board-top .current-date{
+  margin:0;padding:0;border:0;border-radius:0;background:none;color:var(--desk-dim);
+  font-size:12px;letter-spacing:0;font-weight:600;
+}
+.flight-board .flight-board-top h1{
+  position:static;overflow:visible;clip-path:none;white-space:normal;width:auto;height:auto;
+  margin:1px 0 0;font-size:clamp(28px,4.2vw,57px);font-weight:700;letter-spacing:-.05em;line-height:1;
+}
+.flight-board .flight-board-top-add{white-space:nowrap;min-height:44px}
+.flight-board .primary-button{
+  background:var(--desk-deep);color:#fffefa;border:1px solid var(--desk-deep);
+  border-radius:3px;box-shadow:none;min-height:44px;
+}
+.flight-board .primary-button:hover:not(:disabled){background:#205266;transform:none}
+.flight-board .secondary-button{
+  min-height:43px;border:1px solid #9cadad;border-radius:3px;color:var(--desk-ink);background:var(--desk-sheet);
+}
+.flight-board .secondary-button:hover{background:#e8efeb;border-color:#587278}
+.flight-board :is(.link-button,.section-back,.workspace-section-links a){color:#13556a}
+.flight-board .panel{
+  border:1px solid var(--desk-rule);border-radius:0;background:var(--desk-sheet);
+  box-shadow:none;backdrop-filter:none;
+}
+.flight-board .panel-heading{
+  min-height:55px;gap:8px 15px;padding:12px 16px;background:#eef0e8;
+  border-bottom:1px solid #bcc9c7;align-items:center;
+}
+.flight-board .panel-heading h2{color:var(--desk-ink);font-size:18px;font-weight:700;letter-spacing:-.025em}
+.flight-board .eyebrow{letter-spacing:.035em;font-weight:700;color:var(--desk-dim);font-size:11px}
+.flight-board :is(.panel-empty,.report-scope-note,.plan-summary,.journal-summary){
+  color:#435964;background:#f6f7f1;border-radius:0;
+}
+.flight-board :is(.settings-auto-save,.report-scope-note,.auto-plan-vacancies,.form-error,.precheck-warning){border-radius:3px}
+.flight-board :is(.people-grid,.settings-layout,.crew-grid,.analytics-grid,.import-source-grid){gap:0}
+.flight-board .settings-layout{gap:12px}
+.flight-board .settings-layout article[id]{scroll-margin-top:12px}
+.flight-board .flight-board-brief{display:grid;grid-template-columns:minmax(0,1fr) minmax(168px,235px);grid-template-areas:"attention status";gap:16px;align-items:start}
+.flight-board .flight-board-brief > section{grid-area:attention;min-width:0}
+.flight-board .dashboard-status-strip{
+  grid-area:status;display:flex;flex-direction:column;gap:0;
+  margin:0;background:var(--desk-sheet);border-top:4px solid #446273;border-bottom:1px solid var(--desk-rule);
+}
+.flight-board .dashboard-status-strip h2{
+  margin:0;padding:9px 10px 7px;background:#e8ebe4;font-size:14px;font-weight:700;
+}
+.flight-board .dashboard-status-strip button{
+  display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px;min-height:46px;
+  border:0;border-top:1px solid var(--desk-rule);border-radius:0;padding:7px 10px;background:transparent;
+  color:var(--desk-dim);font-size:12px;text-align:start;
+}
+.flight-board .dashboard-status-strip button:hover{background:#eff2ed}
+.flight-board .dashboard-status-strip strong{color:var(--desk-ink);font:700 15px/1.2 ui-monospace,"Consolas",monospace;text-align:end}
+.flight-board .dashboard-status-strip .dashboard-status-warning{color:var(--desk-amber)}
+.flight-board .dashboard-operational{
+  padding-top:12px;margin-top:8px;border-top:1px solid #91a4a8;
+}
+.flight-board .dashboard-operational .dashboard-metrics{
+  grid-template-columns:repeat(5,minmax(0,1fr));gap:0;border:1px solid var(--desk-rule);background:var(--desk-sheet);margin:0 0 12px;
+}
+.flight-board .dashboard-operational .dashboard-metrics .metric{
+  padding:10px 12px;min-height:70px;border:0;border-right:1px solid var(--desk-rule);border-radius:0;background:transparent;
+}
+.flight-board .dashboard-operational .dashboard-metrics .metric:last-child{border-right:0}
+.flight-board .dashboard-operational .metric::after{display:none}
+.flight-board .dashboard-operational .dashboard-metrics .metric p{font-size:11px;line-height:1.15}
+.flight-board .dashboard-operational .dashboard-metrics .metric strong{font:700 20px/1.1 ui-monospace,"Consolas",monospace}
+.flight-board .dashboard-operational .dashboard-metrics .metric span{margin-top:4px;font-size:11px;color:#4a606b}
+.flight-board .dashboard-operational :is(.dashboard-shortcut,.deadline-row,.shift-row,.clock-card){border-radius:0;box-shadow:none}
+.flight-board .roster-journal .journal-week{gap:0;padding:0;border-top:1px solid var(--desk-rule);border-bottom:1px solid var(--desk-rule)}
+.flight-board .roster-journal .journal-week button{
+  border-right:1px solid var(--desk-rule);border-radius:0;min-height:48px;color:var(--desk-dim);
+}
+.flight-board .roster-journal .journal-week button:last-child{border-right:0}
+.flight-board .roster-journal .journal-week button[aria-pressed=true]{background:var(--desk-deep);color:#f6f7ed;box-shadow:inset 0 -3px 0 var(--desk-copper)}
+.flight-board .roster-journal .journal-week button strong{font-family:ui-monospace,"Consolas",monospace}
+.flight-board .roster-journal .journal-day-list{padding:0;list-style:none}
+.flight-board .roster-journal .journal-day-list li{border-top:1px solid var(--desk-rule)}
+.flight-board .roster-journal .journal-day-list button{
+  grid-template-columns:76px minmax(0,1fr) auto;gap:10px;padding:12px 14px;border:0;min-height:66px;background:var(--desk-sheet);
+}
+.flight-board .roster-journal .journal-day-list button:hover{background:#edf1eb}
+.flight-board .journal-row-clock{
+  align-self:start;border-right:1px solid var(--desk-rule);color:#224c63;font:700 14px/1.5 ui-monospace,"Consolas",monospace;
+}
+.flight-board .journal-day-flight strong{font-family:ui-monospace,"Consolas",monospace;white-space:nowrap}
+.flight-board .journal-day-list .journal-row-person > strong{font-size:16px}
+.flight-board .journal-day-list .journal-row-person > span{font-size:13px;color:var(--desk-dim)}
+.flight-board .people-grid{display:grid;grid-template-columns:1fr;padding:0}
+.flight-board .person-card{
+  margin:0;padding:13px 15px;border:0;border-bottom:1px solid var(--desk-rule);border-radius:0;background:var(--desk-sheet);box-shadow:none;
+}
+.flight-board .person-card .person-avatar{border-radius:3px;background:#e1e9e3;color:#214a59}
+.flight-board .person-card .person-body > strong{font-size:18px;color:var(--desk-ink)}
+.flight-board .person-stat{color:var(--desk-dim)}
+.flight-board .records-layout{column-gap:12px}
+.flight-board .record-hero{box-shadow:none;border-left:4px solid #416c75}
+.flight-board .pilot-items{padding:0;gap:0}
+.flight-board .pilot-items > button{border:0;border-top:1px solid var(--desk-rule);border-radius:0}
+.flight-board .pilot-items > button.active{background:#dfece7;box-shadow:inset 3px 0 0 #306778}
+.flight-board .plan-context-link,.flight-board .plan-display{background:#f8f8f1;border-bottom:1px solid var(--desk-rule)}
+.flight-board :is(.filter-buttons,.personal-view-tabs,.control-journal-tabs,.documentation-tabs){border-radius:0;gap:3px}
+.flight-board :is(.filter-buttons,.personal-view-tabs,.control-journal-tabs,.documentation-tabs) button{border-radius:2px;box-shadow:none}
+.flight-board :is(.filter-buttons,.personal-view-tabs,.control-journal-tabs,.documentation-tabs) button.active{
+  background:#e1ebe4;color:#164555;border-color:#9bb2ab;box-shadow:inset 0 -2px 0 #3f7280;
+}
+.flight-board :is(.plan-table,.actual-plan-table,.training-matrix,.control-journal-table) th{
+  color:#174255;background:#e9eee7;border-color:#c5d1cb;
+}
+.flight-board :is(.plan-table,.actual-plan-table,.training-matrix,.control-journal-table) td{border-color:#d6ded7}
+.flight-board .plan-table :is(.plan-source-actual,.plan-source-manual,.plan-source-automatic), .flight-board .actual-entry{border-radius:2px}
+.flight-board .training-person-list > li{padding:2px 0}
+.flight-board .training-person-list summary{display:list-item;padding:10px 0;color:#164555;font-size:15px}
+.flight-board .training-person-list details li{padding-left:12px;border-left:2px solid #9fb6b5}
+.flight-board .training-person-list details li.expired{border-left-color:#ac5730}
+.flight-board .crew-grid{gap:10px}
+.flight-board .crew-board>header{background:#e9eee7;color:var(--desk-ink);border-radius:0}
+.flight-board .crew-board>header i{border-radius:2px}
+.flight-board .analytics-metrics{
+  gap:0;border:1px solid var(--desk-rule);background:var(--desk-sheet);
+}
+.flight-board .analytics-metrics article{
+  border:0;border-right:1px solid var(--desk-rule);border-radius:0;box-shadow:none;background:transparent;
+}
+.flight-board .analytics-metrics article:last-child{border-right:0}
+.flight-board .analytics-metrics strong{font-family:ui-monospace,"Consolas",monospace}
+.flight-board .analytics-workload header,.flight-board .analytics-side article{border-radius:0}
+.flight-board .report-entry-links{border-top:1px solid var(--desk-rule);border-bottom:1px solid var(--desk-rule);padding:9px 0;gap:9px}
+.flight-board .documentation-intro{border-left:4px solid #446b75}
+.flight-board .documentation-tabs{padding:3px}
+.flight-board :is(.import-source-card,.settings-card){border-radius:0;box-shadow:none}
+.flight-board .import-source-grid{gap:10px}
+.flight-board .import-source-card header i{border-radius:2px}
+.flight-board .workspace-section-links a{border-bottom:1px solid #8da7aa;text-decoration:none}
+.flight-board .settings-layout article[id]{scroll-margin-top:90px}
+.flight-board .modal-backdrop:has(.compact-shift-form){place-items:stretch end;padding:0;background:#1125339c;backdrop-filter:none}
+.flight-board .modal:has(.compact-shift-form){
+  border-radius:0;width:min(760px,100%);height:100dvh;max-height:100dvh;
+  background:var(--desk-sheet);box-shadow:none;
+}
+.flight-board .modal:has(.compact-shift-form)>header{position:sticky;top:0;z-index:10;background:#e9eee7;border-bottom:1px solid #aebfbc}
+.flight-board .compact-shift-form .segment-row{border-radius:2px;box-shadow:none}
+.flight-board .compact-shift-form :is(input,textarea,select){border-radius:3px}
+.flight-board .compact-shift-form .form-actions{position:sticky;bottom:0;background:var(--desk-sheet);border-top:1px solid var(--desk-rule);z-index:7}
+@media(min-width:1101px){
+ .flight-board{display:grid;grid-template-columns:208px minmax(0,1fr);align-items:start}
+ .flight-board .app-header{
+   position:sticky;top:0;z-index:70;align-self:start;height:100dvh;min-height:0;
+   display:grid;grid-template-areas:"brand" "nav" "status";grid-template-rows:auto minmax(0,1fr) auto;
+   grid-template-columns:minmax(0,1fr);align-items:start;gap:10px;
+   padding:14px 12px;border-bottom:0;border-right:1px solid #46616d;
+ }
+ .flight-board .app-header .brand{min-width:0;gap:9px;padding:5px 5px 12px;border-bottom:1px solid #46616d}
+ .flight-board .app-header .mobile-nav{display:none}
+ .flight-board .flight-desk-desktop-links{
+   grid-area:nav;display:flex;flex-direction:column;min-height:0;max-height:100%;
+   overflow:auto;scrollbar-width:thin;align-self:stretch;padding:0 4px 6px 0;gap:8px;
+ }
+ .flight-board .desk-nav-group{display:grid;gap:1px}
+ .flight-board .desk-nav-group span{padding:4px 8px;color:#a1bbc1;font-size:11px}
+ .flight-board .desk-nav-group button{
+   text-align:start;min-height:34px;padding:5px 8px 5px 11px;border:0;border-inline-start:2px solid transparent;
+   color:#d5e6e5;background:transparent;font-size:14px;
+ }
+ .flight-board .desk-nav-group button:hover{background:#244759}
+ .flight-board .desk-nav-group button.active{background:#264959;color:#fffefa;border-color:var(--desk-copper);font-weight:700}
+ .flight-board .app-header .header-status{align-self:end;min-width:0;flex-wrap:wrap;width:100%;padding:7px}
+}
+@media(max-width:1100px){
+ .flight-board .app-header .mobile-nav{background:#102738;border-top:1px solid #486875}
+ .flight-board .app-header .mobile-nav button{color:#c7dddd}
+ .flight-board .app-header .mobile-nav button.active{color:#fffefa;background:#214557;box-shadow:inset 0 2px var(--desk-copper)}
+ .flight-board .mobile-menu{background:var(--desk-sheet);border-radius:10px 10px 0 0;max-height:85dvh}
+ .flight-board .workspace{padding-bottom:calc(82px + env(safe-area-inset-bottom))}
+}
+@media(max-width:760px){
+ .flight-board .app-header .brand-mark{width:30px;height:30px}
+ .flight-board .brand .brand-mark img{width:24px;height:24px}
+ .flight-board .brand strong{font-size:16px}
+ .flight-board .app-header .header-status{background:transparent}
+ .flight-board .workspace{padding-top:8px}
+ .flight-board .workspace .flight-board-top{gap:8px;margin-bottom:10px}
+ .flight-board .clock-card{display:block;padding:5px 3px;text-align:center;min-height:42px}
+ .flight-board .clock-card span{font-size:9px;white-space:nowrap;margin:0 0 1px}
+ .flight-board .clock-card strong{font-size:clamp(10px,2.9vw,13px)}
+ .flight-board .flight-board-top .current-date{font-size:10px}
+ .flight-board .flight-board-top h1{font-size:clamp(27px,6.6vw,35px)}
+ .flight-board .flight-board-top-add{font-size:11px;padding-inline:7px;min-height:38px}
+ .flight-board .flight-board-brief{display:flex;flex-direction:column;gap:9px}
+ .flight-board .flight-board-brief > section,.flight-board .flight-board-brief .dashboard-status-strip{width:100%}
+ .flight-board .flight-board-brief .dashboard-status-strip{
+   display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-top:1px solid var(--desk-rule);border-bottom:1px solid var(--desk-rule);
+ }
+ .flight-board .dashboard-status-strip h2{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+ .flight-board .dashboard-status-strip button{
+   display:grid;grid-template-columns:minmax(0,1fr);gap:2px;min-height:43px;
+   border-top:0;border-right:1px solid var(--desk-rule);padding:4px 7px;font-size:10px;
+ }
+ .flight-board .dashboard-status-strip button:last-child{border-right:0}
+ .flight-board .dashboard-status-strip strong{text-align:start;font-size:13px}
+ .flight-board .dashboard-operational .dashboard-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .flight-board .dashboard-operational .dashboard-metrics .metric{border-bottom:1px solid var(--desk-rule);min-height:64px}
+ .flight-board .roster-journal .journal-day-list button{grid-template-columns:42px minmax(0,1fr) auto;gap:7px;padding-inline:7px}
+ .flight-board .journal-row-clock{font-size:11px;padding-right:2px}
+ .flight-board .journal-day-list .journal-row-person > strong{font-size:14px}
+ .flight-board .journal-day-list .journal-row-person > span{font-size:11px}
+ .flight-board .journal-day-flight strong{font-size:11px;white-space:normal}
+ .flight-board .person-card{padding:10px;gap:8px}
+ .flight-board .analytics-metrics article{border-bottom:1px solid var(--desk-rule)}
+ .flight-board .analytics-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .flight-board .panel-heading{padding:9px 10px}
+}
+@media(prefers-reduced-motion:reduce){
+ .flight-board *{scroll-behavior:auto!important}
+ .flight-board :is(.quick-nav button,.primary-button,.secondary-button,.mobile-menu,.person-card){transition:none!important}
+}
+@media print{
+ .flight-board{display:block!important;background:white}
+ .flight-board .app-header{display:none!important}
+ .flight-board .workspace{padding:0!important}
+}
+.flight-board :is(.flight-desk-desktop-links,.mobile-nav) button:focus-visible { outline-color: #edae68; outline-offset: -2px; }
+.flight-board .modal-backdrop { z-index:145; }
+.flight-board .modal-backdrop.safety-backdrop { z-index:150; }
+.flight-board .record-hero :is(.readiness-summary,.monthly-flight-card){border-radius:0}
+.flight-board .record-hero .readiness-reason{white-space:normal;overflow-wrap:anywhere;min-height:32px}
+.flight-board .record-hero .readiness-summary{min-width:0}
+.flight-board .compact-shift-form .field > span{letter-spacing:0;text-transform:none;font-size:12px}
+.flight-board .compact-shift-form :is(.away-from-base-checkbox,.split-shift-checkbox,.excluded-work-toggle){min-height:40px}
+.flight-board .plan-busy-cell{max-height:none;overflow:visible}
+.flight-board .plan-busy-cell button.plan-busy-add{position:static;min-height:28px}
+.flight-board .plan-busy-cell button.editable{min-height:28px}
+.flight-board .training-matrix-filters label{min-height:44px}
+@media(max-width:760px){
+ .flight-board .control-journal-table tbody{padding:0;gap:0}
+ .flight-board .control-journal-table tr{border:0;border-bottom:1px solid var(--desk-rule);border-radius:0;padding:8px 11px;background:var(--desk-sheet)}
+ .flight-board .plan-table-day .plan-busy-cell button.plan-busy-add,.flight-board .plan-table-day .plan-busy-cell button.editable{min-height:44px}
+ .flight-board .compact-shift-form .modal-close{width:44px;height:44px}
+}

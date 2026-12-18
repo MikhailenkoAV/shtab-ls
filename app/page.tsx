@@ -1588,13 +1588,13 @@ function Workspace({ session }: { session: Session }) {
   if(loadError)return <div className="loading"><p role="alert">{loadError}</p><button className="secondary-button" onClick={()=>window.location.reload()}>Повторить открытие</button></div>;
   if(cloudPhase==="checking")return <Loading/>;
   if(cloudPhase==="migration")return <CloudMigration counts={{people:data.people.length,shifts:data.shifts.length,documents:data.certifications.length}} onUpload={()=>void migrateToCloud()} onSignOut={()=>void supabase.auth.signOut()} loading={cloudBusy} error={cloudError}/>;
-  return <div className="app-shell">
+  return <div className="app-shell flight-board" data-section={view}>
     <header className="app-header">
       <div className="brand"><div className="brand-mark">
         {/* The public asset must stay relative so it also works under the GitHub Pages repository path. */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="sidebar-icon.png" alt="" />
-      </div><div><strong>ШТАБ ЛС</strong><span>Рабочий контур</span></div></div>
+      </div><div><strong>Штаб ЛС</strong><span>Лётная служба</span></div></div>
       <div className={`header-status ${saveStatus.tone}`}><span className="status-dot" /><div role="status" aria-live="polite" title={cloudError||undefined}><strong>{cloudPhase==="conflict"?"Конфликт версий":"Рабочая база"}</strong><strong className="compact-sync-label">{saveStatus.tone === "error" ? "Проверь сохранение" : cloudPhase === "offline" ? "Без связи" : saveStatus.tone === "saving" ? "Сохраняю…" : "Сохранено"}</strong><span className="save-state">{saveStatus.local}</span><span className="save-state">{saveStatus.cloud}{!cloudPending&&!cloudSaving&&lastCloudSavedAt&&cloudPhase==="ready"?` · ${new Intl.DateTimeFormat("ru-RU",{hour:"2-digit",minute:"2-digit"}).format(new Date(lastCloudSavedAt))}`:""}</span></div>{["offline","error"].includes(cloudPhase)&&<button className="row-action" disabled={cloudSaving} onClick={()=>void reloadCloud()}>Повторить</button>}<button className="row-action" onClick={()=>void supabase.auth.signOut()}>Выйти</button></div>
       <input ref={importRef} hidden type="file" accept="application/json,.json" onChange={importBackup} />
       <MobileNavigation<View> active={view} onNavigate={navigateView} primary={[
@@ -1614,19 +1614,25 @@ function Workspace({ session }: { session: Session }) {
     </header>
     <main className={`workspace ${view === "dashboard" || view === "shifts" ? "workspace-flight-desk" : ""} ${view === "dashboard" && data.people.length ? "workspace-training" : ""}`}>
       {legacyAvailable && <div className="report-scope-note" role="status">На устройстве сохранена локальная копия предыдущей версии. Она не привязана к аккаунту. Сохраните её файлом и при необходимости импортируйте в свой аккаунт после проверки. <button className="row-action" onClick={() => void readLegacyWorkspace().then((legacy) => { if (legacy) download("BaseShtab-before-account-separation.json", JSON.stringify(legacy, null, 2)); })}>Скачать прежнюю копию</button><button className="row-action" onClick={() => setLegacyAvailable(false)}>Скрыть</button></div>}
-      <header className="topbar"><div className="topbar-title"><p className="eyebrow current-date">{new Intl.DateTimeFormat("ru-RU", { weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(new Date())}</p><h1>{viewTitle(view)}</h1></div>
+      <header className="topbar flight-board-top">
         <WorldClocks />
-        <div className="top-actions">{!["dashboard", "documentation", "settings"].includes(view) && <button className="secondary-button" onClick={() => setView("dashboard")}>← На главную</button>}</div>
+        <div className="topbar-title"><p className="eyebrow current-date">{new Intl.DateTimeFormat("ru-RU", { weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(new Date())}</p><h1>{view === "dashboard" ? "Лётная доска" : viewTitle(view)}</h1></div>
+        <div className="top-actions">{view === "dashboard"
+          ? <button className="primary-button flight-board-top-add" disabled={!data.people.some((person) => person.active)} onClick={() => openNewShift()}>+ Записать смену</button>
+          : <button className="secondary-button" onClick={() => navigateView("dashboard")}>‹ На главную</button>}</div>
       </header>
       {!hydrated ? <Loading /> : view === "dashboard"
         ? <>
-          {rosterReadiness && data.people.length > 0 && <div className="dashboard-status-strip" aria-label="Рабочие показатели">
+          {data.people.length > 0 && <div className="flight-board-brief">
+          {rosterReadiness && <aside className="dashboard-status-strip" aria-label="Рабочие показатели">
+            <h2>По базе</h2>
             <button type="button" onClick={() => navigateView("people")}><span>Допущены</span><strong>{rosterReadiness.allowed} / {rosterReadiness.total}</strong></button>
             <button type="button" onClick={() => navigateView("control")}><span>Замечания</span><strong className={alerts.length ? "dashboard-status-warning" : undefined}>{alerts.length}</strong></button>
             <button type="button" onClick={() => navigateView("analytics")}><span>Налёт за месяц</span><strong>{formatDuration(totalFlight)}</strong></button>
+          </aside>}
+          <TrainingHome people={data.people} records={data.certifications} definitions={data.personalDocumentDefinitions} todayIso={todayIso}
+            onOpenPerson={(id) => openPersonal(id, "dashboard")} onOpenTraining={() => navigateView("training")} />
           </div>}
-          {data.people.length > 0 && <TrainingHome people={data.people} records={data.certifications} definitions={data.personalDocumentDefinitions} todayIso={todayIso}
-            onOpenPerson={(id) => openPersonal(id, "dashboard")} onOpenTraining={() => navigateView("training")} />}
           <section className="dashboard-operational" aria-label="Рабочие показатели и предупреждения">
           <Dashboard
           people={data.people}
@@ -1812,7 +1818,7 @@ function Workspace({ session }: { session: Session }) {
 
 function viewTitle(view: View): string {
   return {
-    dashboard: "Оперативная информация",
+    dashboard: "Лётная доска",
     shifts: "Смены",
     people: "Сотрудники",
     personal: "Личные дела",
@@ -2115,7 +2121,7 @@ function ShiftsView({
         const aircraft = [...new Set(shift.segments.map((seg) => [seg.aircraftType, seg.aircraft].filter(Boolean).join(" · ")).filter(Boolean))].join(" / ");
         const flight = shift.segments.reduce((sum, segment) => sum + segment.flightMinutes, 0);
         const isSplit = shift.segments.some((segment) => segment.splitShift);
-        return <li key={shift.id}><button type="button" aria-label={`Изменить: ${primary?.name ?? "сотрудник"}, ${activityLabels[shift.activity]}`} onClick={() => onEdit(shift)}><span><strong>{primary?.name ?? "Сотрудник не найден"}</strong><span>{[activityLabels[shift.activity], aircraft, isSplit ? "Разделённая смена" : ""].filter(Boolean).join(" · ")}</span>{linked.length > 0 && <small>Экипаж: {linked.join(", ")} · одна смена</small>}{shift.start && <small>Начало {shift.start}</small>}</span>{shift.activity === "flight" && <span className="journal-day-flight"><strong>{formatDuration(flight)}</strong><small>Налёт</small></span>}</button></li>;
+        return <li key={shift.id}><button type="button" aria-label={`Изменить: ${primary?.name ?? "сотрудник"}, ${activityLabels[shift.activity]}`} onClick={() => onEdit(shift)}><span className="journal-row-clock">{shift.start || "—"}</span><span className="journal-row-person"><strong>{primary?.name ?? "Сотрудник не найден"}</strong><span>{[activityLabels[shift.activity], aircraft, isSplit ? "Разделённая смена" : ""].filter(Boolean).join(" · ")}</span>{linked.length > 0 && <small>Экипаж: {linked.join(", ")} · одна смена</small>}</span>{shift.activity === "flight" && <span className="journal-day-flight"><strong>{formatDuration(flight)}</strong><small>Налёт</small></span>}</button></li>;
       })}</ul>}
       {dailySources.length > 0 && <button className="secondary-button journal-full-toggle" type="button" aria-expanded={showTable} onClick={() => setShowTable((value) => !value)}>{showTable ? "Скрыть подробную таблицу" : "Подробная таблица"}</button>}
       {!dailySources.length && <div className="panel-empty tall">За выбранный день записей нет.</div>}
