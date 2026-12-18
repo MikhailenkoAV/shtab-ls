@@ -296,3 +296,37 @@
  .flight-board .plan-table-day .plan-busy-cell button.plan-busy-add,.flight-board .plan-table-day .plan-busy-cell button.editable{min-height:44px}
  .flight-board .compact-shift-form .modal-close{width:44px;height:44px}
 }
+
+/* Runway strip: all four instruments use the same vertical grid, at every width. */
+.flight-board .flight-board-top .world-clocks {
+  border:1px solid #264352;border-radius:12px;overflow:hidden;background:#102936;
+}
+.flight-board .flight-board-top .world-clocks .clock-card {
+  min-width:0;display:grid;grid-template-columns:minmax(0,1fr);justify-items:center;gap:3px;
+  padding:7px 2px 8px;align-content:center;text-align:center;border-radius:0;
+  border-right:1px solid #33515b;
+}
+.flight-board .flight-board-top .world-clocks .clock-card:last-child {border-right:0}
+.flight-board .clock-card[data-local] {background:#214348;box-shadow:inset 0 -2px #e6b271}
+.flight-board .clock-card .clock-city {
+  min-width:0;color:#c3d5d8;font:700 clamp(10px,2.7vw,12px)/1.15 "Plex Desk",system-ui,sans-serif;
+  letter-spacing:0;text-transform:none;
+}
+.flight-board .clock-card[data-local] .clock-city {color:#ffd096}
+.flight-board .clock-value {
+  display:block;color:#f5faf7;font:700 clamp(15px,4.35vw,25px)/1.08 "Plex Desk",ui-monospace,monospace;
+  letter-spacing:0;font-variant-numeric:tabular-nums;white-space:nowrap;margin-inline:auto;
+}
+.flight-board .clock-seconds {font-size:.64em;color:#a6c5cc}
+.flight-board .legacy-disclosure {margin:-5px 0 10px;color:#395360;font-size:12px}
+.flight-board .legacy-disclosure summary {width:fit-content;max-width:100%;padding:5px 0;cursor:pointer;text-underline-offset:3px;text-decoration:underline}
+.flight-board .legacy-disclosure .report-scope-note {margin:3px 0 0;line-height:1.55}
+.flight-board .legacy-actions {display:flex;flex-wrap:wrap;gap:4px 12px}
+.flight-board .legacy-actions button {min-height:44px}
+@media (max-width:540px) {
+  .flight-board .clock-seconds {display:none}
+  .flight-board .flight-board-top .world-clocks .clock-card {min-height:49px}
+}
+@media (prefers-reduced-motion:no-preference) {
+ .flight-board :is(.mobile-nav button,.desk-nav-group button){transition:background-color .19s,color .19s,box-shadow .19s}
+}

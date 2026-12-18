@@ -20,9 +20,18 @@ export function TrainingHome({ people, records, definitions, todayIso, onOpenPer
   const rows = useMemo(() => trainingAttention(people, records, definitions, todayIso), [people, records, definitions, todayIso]);
   const next = rows.find((row) => row.days !== null && row.days >= 0);
   return <section className={styles.root} aria-label="Сроки подготовок">
-    <div className={styles.hero}><div><p>Ближайший срок</p><strong>{next?.days == null ? "Нет ближайших сроков" : next.days === 0 ? "Сегодня" : daysText(next.days)}</strong>
+    <div className={styles.hero}><div className={styles.heroCopy}><p className={styles.heroKicker}>Ближайший срок</p><strong>{next?.days == null ? "Нет ближайших сроков" : next.days === 0 ? "Сегодня" : daysText(next.days)}</strong>
       {next && <><time dateTime={next.record.endDate}>{formatDate(next.record.endDate)}</time><p>{next.name}{next.record.aircraftType ? ` · ${next.record.aircraftType}` : ""}</p></>}
-    </div><Helicopter /></div>
+    </div><div className={styles.airframe} aria-hidden="true">
+      <svg className={styles.plot} viewBox="0 0 320 158" preserveAspectRatio="xMidYMid slice" focusable="false">
+        <g fill="none" stroke="currentColor">
+          <circle cx="221" cy="79" r="32"/><circle cx="221" cy="79" r="60"/><circle cx="221" cy="79" r="88"/>
+          <path d="M221 0v158M42 79h278" strokeDasharray="2 5"/>
+          <path d="M16 124h92l40-30h73l40-38h43" className={styles.trace}/>
+          <circle cx="108" cy="124" r="3"/><circle cx="261" cy="56" r="3"/>
+        </g>
+      </svg><Helicopter />
+    </div></div>
     <div className={styles.heading}><div><h2>Требует внимания</h2><p>Периодические и лётные подготовки</p></div><button type="button" className={styles.link} onClick={onOpenTraining}>Все подготовки</button></div>
     {rows.length ? <ul className={styles.rows}>{rows.slice(0, 8).map(({record, family, days, name}) => <li key={record.id}>
       <button type="button" onClick={() => onOpenPerson(record.personId)}><span><strong>{name}{record.aircraftType ? ` · ${record.aircraftType}` : ""}</strong><span>{record.certificationType || record.documentType}</span><small>{familyLabels[family]}{record.operator ? ` · ${record.operator}` : ""}</small></span>

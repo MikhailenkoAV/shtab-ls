@@ -267,7 +267,10 @@ const operationalClocks = [
   { label: "Сочи", timeZone: "Europe/Moscow" },
   { label: "Пермь", timeZone: "Asia/Yekaterinburg" },
   { label: "Магадан", timeZone: "Asia/Magadan" },
-];
+].map((clock) => ({
+  ...clock,
+  format: new Intl.DateTimeFormat("ru-RU", { timeZone: clock.timeZone, hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" }),
+}));
 const uid = () => globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 
 function normalizeActivity(value: string): Activity {
@@ -1613,7 +1616,6 @@ function Workspace({ session }: { session: Session }) {
       ]} />
     </header>
     <main className={`workspace ${view === "dashboard" || view === "shifts" ? "workspace-flight-desk" : ""} ${view === "dashboard" && data.people.length ? "workspace-training" : ""}`}>
-      {legacyAvailable && <div className="report-scope-note" role="status">На устройстве сохранена локальная копия предыдущей версии. Она не привязана к аккаунту. Сохраните её файлом и при необходимости импортируйте в свой аккаунт после проверки. <button className="row-action" onClick={() => void readLegacyWorkspace().then((legacy) => { if (legacy) download("BaseShtab-before-account-separation.json", JSON.stringify(legacy, null, 2)); })}>Скачать прежнюю копию</button><button className="row-action" onClick={() => setLegacyAvailable(false)}>Скрыть</button></div>}
       <header className="topbar flight-board-top">
         <WorldClocks />
         <div className="topbar-title"><p className="eyebrow current-date">{new Intl.DateTimeFormat("ru-RU", { weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(new Date())}</p><h1>{view === "dashboard" ? "Лётная доска" : viewTitle(view)}</h1></div>
@@ -1621,6 +1623,12 @@ function Workspace({ session }: { session: Session }) {
           ? <button className="primary-button flight-board-top-add" disabled={!data.people.some((person) => person.active)} onClick={() => openNewShift()}>+ Записать смену</button>
           : <button className="secondary-button" onClick={() => navigateView("dashboard")}>‹ На главную</button>}</div>
       </header>
+      {legacyAvailable && <details className="legacy-disclosure">
+        <summary>Прежняя копия на устройстве</summary>
+        <div className="report-scope-note">Эта копия не привязана к аккаунту. Скачайте её, чтобы сохранить отдельно. При необходимости копию можно проверить и импортировать.
+          <div className="legacy-actions"><button type="button" className="row-action" onClick={() => void readLegacyWorkspace().then((legacy) => { if (legacy) download("BaseShtab-before-account-separation.json", JSON.stringify(legacy, null, 2)); })}>Скачать копию</button><button type="button" className="row-action" onClick={() => setLegacyAvailable(false)}>Скрыть</button></div>
+        </div>
+      </details>}
       {!hydrated ? <Loading /> : view === "dashboard"
         ? <>
           {data.people.length > 0 && <div className="flight-board-brief">
@@ -1843,7 +1851,13 @@ function WorldClocks() {
     const timer = window.setInterval(update, 1_000);
     return () => window.clearInterval(timer);
   }, []);
-  return <div className="world-clocks" aria-label="Текущее время">{operationalClocks.map((clock) => <div className="clock-card" key={clock.timeZone}><span>{clock.label}</span><strong>{now ? new Intl.DateTimeFormat("ru-RU", { timeZone: clock.timeZone, hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" }).format(now) : "--:--:--"}</strong></div>)}</div>;
+  return <div className="world-clocks" aria-label="Мировые часы">{operationalClocks.map((clock) => {
+    const value = now ? clock.format.format(now) : "––:––:––";
+    return <div className="clock-card" key={clock.timeZone} data-local={clock.label === "Сочи" || undefined}>
+      <span className="clock-city">{clock.label}</span>
+      <time dateTime={now?.toISOString()} className="clock-value">{value.slice(0, 5)}<small className="clock-seconds">{value.slice(5)}</small></time>
+    </div>;
+  })}</div>;
 }
 
 function Dashboard({

@@ -64,3 +64,36 @@
  .rows button span>span {font-size:11px}
  .rows :is(time,small) {font-size:10px}
 }
+
+/* Instrument plate: only the plotted route and the enclosed tail rotor move. */
+.hero {
+  border:1px solid #284857;border-left:0;border-radius:13px;
+  grid-template-columns:minmax(0,1fr) minmax(100px,42%);min-height:154px;
+  background:#102a38;box-shadow:inset 3px 0 #e6b271;
+}
+.hero:after {content:none}
+.heroCopy {position:relative;z-index:2;min-width:0}
+.hero .heroKicker {
+  display:flex;align-items:center;gap:7px;color:#ffca8a;
+  font-weight:700;letter-spacing:.07em;
+}
+.heroKicker:before {content:"";width:6px;height:6px;background:#ffca8a;transform:rotate(45deg);flex:none}
+.hero strong {font-family:"Plex Desk",system-ui,sans-serif;letter-spacing:-.04em}
+.airframe {position:relative;min-width:0;align-self:stretch;display:grid;place-items:center;isolation:isolate}
+.plot {position:absolute;width:135%;height:130%;right:-18%;top:-15%;color:#537d89;opacity:.68}
+.trace {stroke:#e6b271;stroke-width:1.5;stroke-dasharray:328;stroke-dashoffset:0}
+.airframe .heli {position:relative;width:100%;max-width:280px;z-index:1;justify-self:center;filter:drop-shadow(0 6px 12px #060e15)}
+.rotor {animation:none}
+@media(prefers-reduced-motion:no-preference){
+ .trace {animation:drawCourse 1.15s cubic-bezier(.2,.6,.35,1) .1s both}
+ .rotor {animation:sht-tail .54s linear 8 both}
+}
+@keyframes drawCourse {from{stroke-dashoffset:328}to{stroke-dashoffset:0}}
+@keyframes sht-tail {to{transform:rotate(360deg)}}
+@media(max-width:760px){
+ .hero {min-height:115px;grid-template-columns:minmax(0,1fr) minmax(94px,38%);padding:11px 12px}
+ .hero .heroKicker {font-size:10px}
+ .hero strong {font-size:clamp(23px,7vw,32px)}
+ .airframe .heli {max-width:158px}
+ .plot {width:146%;right:-28%}
+}
