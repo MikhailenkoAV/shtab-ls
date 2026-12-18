@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
+import "./flight-desk.css";
 
 export const metadata: Metadata = {
   title: "ШТАБ ЛС - рабочий контур",

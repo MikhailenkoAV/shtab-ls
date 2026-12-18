@@ -1389,3 +1389,119 @@ td strong { color: #314956; }
   .workspace-training .topbar h1 { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
 }
 .draft-shift-totals { display:flex; flex-wrap:wrap; justify-content:space-between; gap:5px 12px; padding: 8px 0; border-top: 1px solid #dce5eb; color:#214f6b; font-variant-numeric:tabular-nums; }
+
+/* Workspace suite: consistent section tools and compact layouts without changing records. */
+.workspace .topbar { grid-template-columns: minmax(160px,1fr) auto auto; }
+.workspace-section-links { display:flex; flex-wrap:wrap; gap:4px 16px; padding:6px 0 12px; }
+.workspace-section-links a { display:inline-flex; align-items:center; min-height:40px; color:#164e70; font-weight:700; text-decoration:underline; text-underline-offset:3px; }
+.settings-layout article[id] { scroll-margin-top:100px; }
+.restore-action { color:#9c391e; border-color:#dec0b3; }
+.section-back { width:fit-content; margin-bottom:12px; min-height:44px; }
+.workspace-disclosure > summary { cursor:pointer; padding:8px 0; min-height:42px; color:#214f6b; font-weight:700; }
+.workspace-disclosure > summary:focus-visible, .plan-table-scroll:focus-visible, .actual-plan-scroll:focus-visible, .training-matrix-scroll:focus-visible { outline:2px solid #0c3554; outline-offset:-2px; }
+.dashboard-operational { margin-top:16px; }
+.dashboard-operational .dashboard-metrics .metric { min-height:85px; border-radius:8px; box-shadow:none; padding:12px 14px; }
+.dashboard-operational .dashboard-metrics .metric strong { font-size:clamp(20px,3vw,27px); }
+.journal-summary > .link-button { min-height:40px; margin-inline-start:8px; }
+.plan-context-link { min-height:47px; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:4px 12px; padding:4px 16px; border-bottom:1px solid #e1e9ed; color:#214f6b; }
+.plan-context-link .link-button { min-height:40px; }
+.plan-display { display:flex; flex-wrap:wrap; gap:8px 16px; align-items:center; padding:10px 16px; border-bottom:1px solid #e1e9ed; }
+.plan-display .filter-buttons button, .plan-day-controls :is(button,input) { min-height:44px; }
+.plan-day-controls { display:grid; grid-template-columns:42px minmax(108px,1fr) 42px; gap:5px; max-width:100%; }
+.plan-day-controls input { min-width:0; border:1px solid #d6e0e4; border-radius:7px; padding:0 6px; color:#102536; background:#fff; }
+.plan-day-controls button { padding:0; }
+.plan-table.plan-table-day,.actual-plan-table.plan-table-day { width:100%; table-layout:fixed; }
+.plan-table-day .plan-aircraft-head,.plan-table-day .plan-aircraft-name { width:98px; min-width:0; }
+.plan-table-day .plan-role-head,.plan-table-day .plan-role-name { width:87px; min-width:0; left:98px; }
+.plan-table-day .actual-person-head,.plan-table-day .actual-person-name { width:min(34%,240px); min-width:0; overflow-wrap:anywhere; }
+.plan-table-day .plan-busy-name { width:185px; min-width:0; }
+.plan-table-day :is(td,th) { overflow-wrap:anywhere; }
+.plan-table-day button { min-height:44px; white-space:normal; }
+.plan-source-text { display:block; font-size:10px; font-weight:400; margin-top:2px; }
+.actual-day-cell { max-height:none; overflow:visible; }
+.actual-day-cell .actual-entry { min-height:34px; }
+.actual-day-cell .actual-entry span { font-size:10px; }
+.actual-day-cell .actual-day-add { min-height:34px; }
+.auto-plan-disclosure { border-bottom:1px solid #e1e9ed; }
+.auto-plan-disclosure > summary { padding-inline:16px; }
+.crew-slot { grid-template-columns:minmax(76px,90px) minmax(0,1fr); overflow-wrap:anywhere; }
+.crew-print-date { margin:.25rem 0 0; color:#466274; font-size:12px; }
+.crew-scope-note { padding-inline:4px; color:#466274; }
+.control-export-box { max-width:100%; }
+.control-export-box > summary { min-height:44px; text-align:right; }
+.control-export-box > small { display:block; color:#466274; padding:4px 0 8px; }
+.analytics-period-error { width:100%; color:#993c23; }
+.import-recovery-card { border-left:3px solid #ad512e; }
+.import-source-card > small { display:block; margin-top:.5rem; color:#466274; }
+.personal-name-search { display:flex; flex-wrap:wrap; align-items:center; gap:2px 8px; padding:8px 12px 0; }
+.personal-name-search input,.workspace-filter-line input,.workspace-filter-line select,.employment-toolbar select { min-width:0; min-height:44px; padding:8px; border:1px solid #cdd9e1; border-radius:6px; background:#fff; }
+.personal-name-search input { width:100%; }
+.personal-name-search small,.pilot-item-status small { color:#466274; }
+.pilot-items { max-height:min(46vh,380px); overflow:auto; }
+.pilot-items > button { grid-template-columns:34px minmax(0,1fr) minmax(0,105px); min-height:48px; }
+.pilot-items :is(strong,small) { overflow:visible; text-overflow:clip; white-space:normal; overflow-wrap:anywhere; }
+.pilot-item-status { display:flex; gap:3px; flex-wrap:wrap; align-items:center; justify-content:end; text-align:end; }
+.pilot-item-status small { font-size:10px; }
+.personal-extra-filters > summary { padding-inline:12px; }
+.person-qualifications { width:100%; }
+.person-secondary-actions > div { display:flex; flex-wrap:wrap; gap:8px; }
+.person-card-actions > button:first-child { color:#0d4c72; min-height:42px; }
+.training-matrix thead th:first-child { position:sticky; left:0; z-index:5; }
+.workspace-filter-line { padding:10px 16px; align-items:center; flex-wrap:wrap; }
+.training-person-list { list-style:none; margin:0; padding:0 16px 10px; }
+.training-person-list > li { border-top:1px solid #dce5eb; }
+.training-person-list summary small { margin-inline-start:.6rem; color:#466274; }
+.training-person-list details > ul { list-style:none; margin:0; padding:0; }
+.training-person-list details li { border-top:1px solid #e1eaef; padding:9px 0; display:grid; gap:3px; }
+.training-person-list details li h3 { margin:0; font-size:14px; }
+.training-person-list details li button { justify-self:start; min-height:40px; padding:4px 8px; background:#edf4f8; border:1px solid #cddae3; color:#174763; border-radius:5px; }
+.training-person-list .expired strong { color:#993c23; }
+.training-person-list .alert14 strong,.training-person-list .alert45 strong { color:#795320; }
+.training-person-list .incomplete strong { color:#466274; }
+@media (max-width: 1050px) {
+  .workspace .topbar { grid-template-columns:minmax(0,1fr) auto; gap:8px 12px; }
+  .workspace .topbar .world-clocks { grid-column:1 / -1; grid-row:1; width:100%; justify-self:stretch; }
+  .workspace .topbar .topbar-title { grid-row:2; grid-column:1; }
+  .workspace .topbar .top-actions { grid-row:2; grid-column:2; }
+}
+@media (max-width: 760px) {
+  .workspace .topbar .world-clocks { grid-template-columns:repeat(4,minmax(0,1fr)); gap:4px; }
+  .workspace .topbar .clock-card { min-width:0; padding:6px 3px; box-shadow:none; border-radius:5px; }
+  .workspace .topbar .clock-card span { font-size:9px; margin-bottom:1px; letter-spacing:0; }
+  .workspace .topbar .clock-card strong { font-size:12px; letter-spacing:0; }
+  .dashboard-operational .dashboard-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .dashboard-operational .dashboard-metrics .metric { padding:9px 10px; }
+  .pilot-items { display:grid; max-height:240px; overflow:auto; }
+  .pilot-items > button { min-width:0; }
+  .plan-table-day .plan-aircraft-head,.plan-table-day .plan-aircraft-name { width:75px; }
+  .plan-table-day .plan-role-head,.plan-table-day .plan-role-name { width:67px; left:75px; }
+  .plan-table-day .plan-busy-name { width:142px; }
+  .plan-table-day :is(td,th) { padding-inline:4px; }
+  .actual-day-cell :is(.actual-entry,.actual-day-add), .training-matrix-filters select { min-height:44px; }
+  .control-export-box { width:100%; }
+  .control-export-box > summary { text-align:left; }
+  .training-matrix th:first-child { min-width:125px; width:125px; white-space:normal; overflow-wrap:anywhere; }
+  .training-matrix-filters.workspace-filter-line { display:flex; }
+  .workspace-filter-line :is(input[type=search],select) { flex:1 1 124px; }
+  .analytics-workload table { min-width:0; width:100%; }
+  .analytics-workload thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+  .analytics-workload tbody tr { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); padding:6px 10px; border-top:1px solid #e1e9ed; }
+  .analytics-workload tbody td { display:block; padding:5px; border:0; min-width:0; overflow-wrap:anywhere; }
+  .analytics-workload tbody td:first-child { grid-column:1 / -1; font-weight:700; }
+  .analytics-workload tbody td:not(:first-child)::before { content:attr(data-label); display:block; color:#466274; font-size:11px; }
+  .fleet-settings-row > :is(input,div,label) { min-width:0; }
+}
+@media print {
+ .app-shell:has(.crew-deployment) :is(.app-header,.topbar,.crew-date-controls,.crew-scope-note) { display:none !important; }
+ .app-shell:has(.crew-deployment) .workspace { padding:0; background:#fff; }
+}
+.dashboard-status-strip { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:5px; margin:0 0 10px; }
+.dashboard-status-strip button { min-width:0; min-height:47px; display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:2px 6px; padding:6px 10px; background:#fff; border:1px solid #d5e0e8; border-radius:5px; color:#214f6b; text-align:left; font-size:12px; }
+.dashboard-status-strip button:hover { background:#e9f2f7; }
+.dashboard-status-strip button span { overflow-wrap:anywhere; }
+.dashboard-status-strip button strong { color:#142a38; font-variant-numeric:tabular-nums; }
+.dashboard-status-strip button .dashboard-status-warning { color:#993c23; }
+@media (max-width:760px) {
+  .dashboard-status-strip button { display:grid; color:#466274; font-size:10px; padding:5px 7px; }
+  .dashboard-status-strip button strong { font-size:13px; }
+}
