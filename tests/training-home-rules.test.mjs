@@ -36,3 +36,22 @@ test("deadline labels use the supplied calendar day rather than the process cloc
   assert.equal(trainingAttention(people,[cert],defs,"2026-12-25")[0].days,0);
   assert.equal(trainingAttention(people,[cert],defs,"2026-12-26")[0].days,-1);
 });
+
+test("an explicit future start cannot suppress an overdue warning in the same context", () => {
+  const inputs = [
+    record("old", {endDate:"2026-12-19"}),
+    record("renewed", {issuedDate:"2026-12-18",startDate:"2027-01-01",endDate:"2027-12-31"}),
+    record("other-operator", {operator:"АОН",endDate:"2026-12-21"}),
+  ];
+  const rowsOn = (day) => trainingAttention(people,inputs,defs,day).map(({record,days}) => [record.id, days]);
+  assert.deepEqual(rowsOn("2026-12-19"), [["old",0],["other-operator",2]]);
+  assert.deepEqual(rowsOn("2026-12-20"), [["old",-1],["other-operator",1]]);
+  assert.deepEqual(rowsOn("2026-12-31"), [["old",-12],["other-operator",-10]]);
+  assert.deepEqual(rowsOn("2027-01-01"), [["other-operator",-11]]);
+});
+
+test("future-only training is not shown as a currently tracked deadline", () => {
+  const upcoming = record("future", {startDate:"2026-12-25",endDate:"2027-01-01"});
+  assert.deepEqual(trainingAttention(people,[upcoming],defs,"2026-12-20"),[]);
+  assert.equal(trainingAttention(people,[upcoming],defs,"2026-12-25")[0].days,7);
+});

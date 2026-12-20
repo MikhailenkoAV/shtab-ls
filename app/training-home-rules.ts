@@ -21,6 +21,8 @@ export function trainingAttention(people: Person[], records: CertificationRecord
   const metadata = new Map<string, { family: Family; reviewMissing: boolean }>();
   for (const record of records) {
     if (!peopleById.has(record.personId)) continue;
+    // A scheduled renewal is not yet a replacement for the record in force on this day.
+    if (isCalendarDate(record.startDate) && record.startDate > todayIso) continue;
     const category = normalize(record.category);
     const title = normalize(`${record.certificationType} ${record.documentType}`);
     const exact = known.filter((definition) => definition.name && ` ${title} `.includes(` ${definition.name} `));
