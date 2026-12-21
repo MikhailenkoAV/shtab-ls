@@ -26,6 +26,9 @@ export function TrainingHome({ people, records, definitions, todayIso, onOpenPer
       <svg className={styles.plot} viewBox="0 0 320 158" preserveAspectRatio="xMidYMid slice" focusable="false">
         <g fill="none" stroke="currentColor">
           <circle cx="221" cy="79" r="32"/><circle cx="221" cy="79" r="60"/><circle cx="221" cy="79" r="88"/>
+          <g className={styles.radar}>
+            <circle cx="221" cy="79" r="88"/><circle cx="221" cy="79" r="88"/><circle cx="221" cy="79" r="88"/>
+          </g>
           <path d="M221 0v158M42 79h278" strokeDasharray="2 5"/>
           <path d="M16 124h92l40-30h73l40-38h43" className={styles.trace}/>
           <circle cx="108" cy="124" r="3"/><circle cx="261" cy="56" r="3"/>
