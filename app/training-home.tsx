@@ -32,6 +32,9 @@ export function TrainingHome({ people, records, definitions, todayIso, onOpenPer
           <path d="M221 0v158M42 79h278" strokeDasharray="2 5"/>
           <path d="M16 124h92l40-30h73l40-38h43" className={styles.trace}/>
           <circle cx="108" cy="124" r="3"/><circle cx="261" cy="56" r="3"/>
+          <g className={styles.radarTargets}>
+            <circle cx="185" cy="40" r="3"/><circle cx="269" cy="33" r="3"/>
+          </g>
         </g>
       </svg><Helicopter />
     </div></div>
@@ -48,7 +51,7 @@ function Helicopter() {
     <path d="m177 26 14 4 16 8 15 12h-25l-13-7zm-26 2 20-2 9 18h-29l-6-5z" fill="#254d68"/>
     <g stroke="#c3ebf5" strokeWidth="2.5" strokeLinecap="round" fill="none">
       <path d="M162 16V9M146 75l-5 14m61-13-2 13m-73 0h90l7-4"/>
-      <path d="M31 9h216" className={styles.mainRotor}/>
+      <path d="M77 9H247" className={styles.mainRotor}/>
     </g>
     <circle cx="28" cy="46" r="10.5" fill="#0c3554"/><g className={styles.rotor} stroke="#83bbce" strokeWidth="1"><path d="M20 46h16m-8-8v16m-5.5-13.5 11 11m0-11-11 11"/></g><circle cx="28" cy="46" r="2.1" fill="#c3ebf5"/>
   </svg>;
