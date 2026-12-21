@@ -4,9 +4,7 @@
 .hero strong { display:block; font-size:clamp(1.45rem,7vw,2.9rem); line-height:1.03; font-weight:750; margin:.25rem 0 .45rem; font-variant-numeric:tabular-nums; }
 .hero time { color:#fff; font-weight:700; }
 .heli { display:block; width:100%; height:auto; }
-.rotor { transform-origin:28px 46px; animation:sht-tail .55s ease-out 1 both; }
-@keyframes sht-tail { from { transform:rotate(0); } to { transform:rotate(394deg); } }
-@media(prefers-reduced-motion:reduce) { .rotor { animation:none; } }
+.rotor { transform-origin:28px 46px; }
 .heading { padding:1.25rem .25rem .8rem; display:flex; align-items:center; justify-content:space-between; gap:.35rem 1rem; flex-wrap:wrap; }
 .heading h2 { margin:0; font-size:clamp(1.25rem,5vw,1.55rem); line-height:1.2; }
 .heading p { margin:.25rem 0 0; color:var(--sht-muted); font-size:.875rem; }
@@ -83,13 +81,12 @@
 .plot {position:absolute;width:135%;height:130%;right:-18%;top:-15%;color:#537d89;opacity:.68}
 .trace {stroke:#e6b271;stroke-width:1.5;stroke-dasharray:328;stroke-dashoffset:0}
 .airframe .heli {position:relative;width:100%;max-width:280px;z-index:1;justify-self:center;filter:drop-shadow(0 6px 12px #060e15)}
-.rotor {animation:none}
 @media(prefers-reduced-motion:no-preference){
  .trace {animation:drawCourse 1.15s cubic-bezier(.2,.6,.35,1) .1s both}
- .rotor {animation:sht-tail .54s linear 8 both}
+ .rotor {animation:sht-tail .54s linear infinite}
 }
 @keyframes drawCourse {from{stroke-dashoffset:328}to{stroke-dashoffset:0}}
-@keyframes sht-tail {to{transform:rotate(360deg)}}
+@keyframes sht-tail {from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
 @media(max-width:760px){
  .hero {min-height:115px;grid-template-columns:minmax(0,1fr) minmax(94px,38%);padding:11px 12px}
  .hero .heroKicker {font-size:10px}
