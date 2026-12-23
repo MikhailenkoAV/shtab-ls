@@ -51,7 +51,8 @@ import {
   compareAttentionDates,
   isControlAttention,
 } from "./control-journal-rules";
-import { expandLinkedCrewShifts } from "./crew-rules";
+import { crewSeats, expandLinkedCrewShifts, linkedCrewPersonId, linkedCrewSeat } from "./crew-rules";
+import type { CrewSeat } from "./crew-rules";
 import { dashboardRows, isCurrentMonthDate } from "./dashboard-rules";
 import { aircraftUsageSummary, readinessSummary, workloadSummary } from "./dashboard-infographics";
 import { WorkTimeDashboard } from "./work-time-dashboard";
@@ -129,7 +130,7 @@ const AnalyticsView = dynamic(() => import("./analytics").then((module) => modul
 
 type View = "dashboard" | "shifts" | "people" | "personal" | "control" | "crew" | "training" | "import" | "analytics" | "planning" | "actual" | "documentation" | "settings";
 type Activity = "flight" | "trip" | "office" | "periodic_training" | "ground_training" | "standby" | "vacation" | "dayoff";
-type Seat = "КВС" | "Пилот-инструктор";
+type Seat = CrewSeat;
 
 type Qualification = {
   id: string;
@@ -146,6 +147,7 @@ type Segment = {
   excludedWorkMinutes?: number;
   splitGroupId?: string; splitPart?: 1 | 2;
   commanderPersonId?: string;
+  crewSeat?: Seat;
   crewPairing?: "instructor_commander" | "pic_pilot";
 };
 type Shift = {
@@ -257,8 +259,8 @@ const activityLabels: Record<Activity, string> = {
 };
 const multiDayActivities: Activity[] = ["trip", "vacation", "periodic_training"];
 const flightPurposes = ["КВП", "АОН", "АР", "АОН (УТП)"];
-const seatOptions: Seat[] = ["КВС", "Пилот-инструктор"];
-const positionOptions = ["Командир ВС", "Пилот-инструктор", "Экзаменатор"];
+const seatOptions = crewSeats;
+const positionOptions = ["Командир ВС", "Пилот-инструктор", "Пилот", "Экзаменатор"];
 const operatorOptions = ["КВП", "АОН", "АР"];
 const aircraftTypeOptions = ["A109", "AW109", "AW139", "AS350", "EC130", "R44", "R66", "BO105", "Bell407"];
 const PERIODIC_SUNDAY_NOTE = "Воскресенье в периоде периодической подготовки";
@@ -302,12 +304,10 @@ function normalizeShift(shift: Shift): Shift {
     nightLandings: Math.max(0, Math.floor(segment.nightLandings ?? 0)),
     splitShift: Boolean(segment.splitShift),
     splitPart: segment.splitPart === 1 || segment.splitPart === 2 ? segment.splitPart : undefined,
-    commanderPersonId: segment.seat?.toLocaleLowerCase("ru-RU").includes("инструктор") || segment.crewPairing === "pic_pilot"
-      ? segment.commanderPersonId
-      : undefined,
-    crewPairing: segment.seat?.toLocaleLowerCase("ru-RU").includes("инструктор")
+    commanderPersonId: linkedCrewPersonId(segment),
+    crewPairing: !segment.crewSeat && segment.seat?.toLocaleLowerCase("ru-RU").includes("инструктор")
       ? "instructor_commander"
-      : segment.crewPairing === "pic_pilot" ? "pic_pilot" : undefined,
+      : !segment.crewSeat && segment.crewPairing === "pic_pilot" ? "pic_pilot" : undefined,
   }));
   const normalized: Shift = {
     ...shift,
@@ -332,6 +332,7 @@ function parseStoredPositions(value: string): { selected: string[]; other: strin
     if (normalized === "квс" || normalized.includes("командир воздушного") || normalized === "командир вс") selected.add("Командир ВС");
     else if (normalized.includes("инструктор")) selected.add("Пилот-инструктор");
     else if (normalized.includes("экзаменатор")) selected.add("Экзаменатор");
+    else if (/^(пилот|2-й пилот|второй пилот|2п)$/.test(normalized)) selected.add("Пилот");
     else other.push(item);
   });
   return { selected: [...selected], other: other.join(", ") };
@@ -2152,15 +2153,10 @@ function ShiftsView({
           : segment?.commanderPersonId
             ? people.find((item) => item.id === segment.commanderPersonId)
             : null;
-        const crewLabel = shift.linkedPrimaryPersonId
-          ? segment?.crewPairing === "pic_pilot"
-            ? `КВС в экипаже: ${linkedPerson?.name ?? "связанная смена"}`
-            : `ПИ: ${linkedPerson?.name ?? "связанная смена"}`
-          : segment?.commanderPersonId
-            ? segment.crewPairing === "pic_pilot"
-              ? `Пилот в экипаже: ${linkedPerson?.name ?? "связанная смена"}`
-              : `КВС: ${linkedPerson?.name ?? "связанная смена"}`
-            : "";
+        const counterpartSeat = shift.linkedPrimaryPersonId
+          ? sourceShift.segments.find((candidate) => candidate.id === segment?.id)?.seat
+          : segment ? linkedCrewSeat(segment) : undefined;
+        const crewLabel = linkedPerson ? `${counterpartSeat ?? "Член экипажа"}: ${linkedPerson.name}` : "";
         return <tr data-date={formatDate(row.date)} key={segment ? `${shift.id}-${segment.id}` : shift.id}>{dateCells[rowIndex].showDate && <td className="journal-date-cell" rowSpan={dateCells[rowIndex].rowSpan}>{formatDate(row.date)}</td>}<td data-label="Сотрудник"><strong>{person?.name ?? "—"}</strong></td><td data-label="Занятость"><span className="journal-activity">{activityLabels[shift.activity]}{shift.awayFromBase && <span className="source-pill">Вне базы</span>}{crewLabel && <span className="source-pill">Одна смена · {crewLabel}</span>}{segment?.splitShift && <span className="split-pill active">Разделённая · часть {segment.splitPart ?? 1}</span>}</span></td><td data-label="Полётное время"><strong>{flight ? formatDuration(flight) : "—"}</strong></td><td data-label="ВС / кресло">{segment ? <span className="aircraft-cell"><strong>{[segment.aircraftType, segment.aircraft].filter(Boolean).join(" · ") || "—"}</strong><small>{segment.seat}</small></span> : "—"}</td><td data-label="Цель">{segment?.purpose || "—"}</td><td data-label="Рабочее время">{segment ? <span className="flight-cell"><strong>{formatDuration(segmentCountedWorkMinutes(segment))}</strong>{Boolean(segment.excludedWorkMinutes) && <small>не учитывается {formatDuration(segment.excludedWorkMinutes ?? 0)}</small>}</span> : shift.workMinutes ? formatDuration(shift.workMinutes) : "—"}</td><td className="journal-night-col" data-label="Ночь / посадки">{segment ? <span className="flight-cell"><strong>{night > 0 ? formatDuration(night) : "—"}</strong><small>посадки Д/Н: {segment.dayLandings ?? 0}/{segment.nightLandings ?? 0}</small></span> : "—"}</td><td data-label="Отдых"><RestCell shift={shift} rest={rest} assumedCompliant={assumedCompliant} allShifts={expandedActualShifts} /></td><td className="note-cell journal-note-col" data-label="Примечание">{shift.note || "—"}</td><td className="journal-actions-col" data-label="Действия"><div className="row-actions"><button onClick={() => onEdit(sourceShift)}>Изменить</button><button className="delete" onClick={() => segment ? onDeleteFlight(sourceShift, segment.id) : onDelete(sourceShift)}>Удалить</button></div></td></tr>;
       }
       if (row.kind === "assignment") {
@@ -2381,6 +2377,7 @@ type SegmentDraft = {
   aircraftType: string;
   seat: Seat;
   commanderPersonId?: string;
+  crewSeat?: Seat;
   crewPairing?: "instructor_commander" | "pic_pilot";
   purpose: string;
   dutyStart: string;
@@ -2445,6 +2442,7 @@ function initializeSegmentDrafts(shift: Shift | null, defaultAircraftType: strin
     seat: item.seat ?? "КВС",
     commanderPersonId: item.commanderPersonId,
     crewPairing: item.crewPairing,
+    crewSeat: linkedCrewSeat(item),
     purpose: item.purpose || "АОН",
     dutyStart: item.dutyStart || shift.start || "08:00",
     dutyEnd: item.dutyEnd || clockAfterMinutes(shift.start || "08:00", shift.workMinutes || 480),
@@ -2536,8 +2534,12 @@ function ShiftModal({
   const factualReadinessNotices = activity === "flight" && personId
     ? segments.flatMap((item) => {
       const operator = item.purpose.startsWith("АОН") ? "АОН" : item.purpose;
-      const scoped = readinessForOperator(readinessByPerson[personId], operator, item.aircraftType);
-      return scoped && (scoped.status === "restricted" || scoped.status === "not_allowed") ? scoped.reasons : [];
+      return [personId, item.commanderPersonId].filter((id): id is string => Boolean(id)).flatMap((id) => {
+        const scoped = readinessForOperator(readinessByPerson[id], operator, item.aircraftType);
+        return scoped && (scoped.status === "restricted" || scoped.status === "not_allowed") ? scoped.reasons.map((reason) => ({
+          ...reason, id: `${id}:${reason.id}`, label: `${people.find((person) => person.id === id)?.name ?? "Сотрудник"}: ${reason.label}`,
+        })) : [];
+      });
     }).filter((item, index, all) => all.findIndex((candidate) => candidate.id === item.id) === index)
     : [];
 
@@ -2545,7 +2547,7 @@ function ShiftModal({
     const availableTypes = people.find((person) => person.id === nextPersonId)?.aircraftTypes ?? [];
     const nextAircraftType = availableTypes.length === 1 ? availableTypes[0] : "";
     setPersonId(nextPersonId);
-    setSegments((current) => current.map((item) => ({ ...item, aircraftType: nextAircraftType, aircraft: "", commanderPersonId: undefined, crewPairing: undefined })));
+    setSegments((current) => current.map((item) => ({ ...item, aircraftType: nextAircraftType, aircraft: "", commanderPersonId: undefined, crewSeat: undefined, crewPairing: undefined })));
     setError("");
   }
 
@@ -2586,8 +2588,8 @@ function ShiftModal({
       aircraft: item.aircraft.trim(),
       aircraftType: item.aircraftType.trim(),
       seat: item.seat,
-      commanderPersonId: item.seat === "Пилот-инструктор" || item.crewPairing === "pic_pilot" ? item.commanderPersonId : undefined,
-      crewPairing: item.seat === "Пилот-инструктор" ? "instructor_commander" : item.crewPairing === "pic_pilot" ? "pic_pilot" : undefined,
+      commanderPersonId: item.commanderPersonId || undefined,
+      crewSeat: item.commanderPersonId ? linkedCrewSeat(item) ?? defaultCrewSeat(item) : undefined,
       purpose: item.purpose,
       dutyStart: normalizeTime(item.dutyStart, true),
       dutyEnd: normalizeTime(item.dutyEnd, true),
@@ -2636,21 +2638,15 @@ function ShiftModal({
       return !dutyStart || !dutyEnd || dutyStart === dutyEnd;
     })) { setError("Проверьте начало и окончание каждой смены: время должно быть заполнено и отличаться."); return; }
     if (activity === "flight" && segments.some((item) => item.aircraftType === "AW139" && item.aircraft === "RA-01697" && !item.commanderPersonId)) {
-      setError("Для RA-01697 укажите второго члена экипажа: КВС при пилоте-инструкторе или пилота при КВС.");
+      setError("Для RA-01697 укажите второго члена экипажа.");
       return;
     }
     if (activity === "flight" && segments.some((item) => {
       if (!item.commanderPersonId) return false;
-      const commander = people.find((person) => person.id === item.commanderPersonId);
-      const dualPic = item.crewPairing === "pic_pilot" && item.aircraftType === "AW139" && item.aircraft === "RA-01697" && item.seat === "КВС";
-      return (item.seat !== "Пилот-инструктор" && !dualPic)
-        || item.commanderPersonId === personId
-        || !commander
-        || !commander.aircraftTypes.includes(item.aircraftType)
-        || !commander.qualifications.some((qualification) =>
-          qualification.aircraftTypes.includes(item.aircraftType)
-          && qualification.seats.some((seat) => seat === "КВС" || seat === "Командир ВС"));
-    })) { setError("Выбранный КВС должен быть другим сотрудником и иметь допуск на указанный тип ВС."); return; }
+      const member = people.find((person) => person.id === item.commanderPersonId);
+      return item.commanderPersonId === personId || !member
+        || !hasCrewQualification(member, item.aircraftType, linkedCrewSeat(item) ?? defaultCrewSeat(item));
+    })) { setError("Второй член экипажа должен быть другим сотрудником с допуском на выбранный тип и кресло."); return; }
     if (activity === "flight" && segments.some((item) => (item.flight && !normalizeTime(item.flight)) || (item.night && !normalizeTime(item.night)))) { setError("Проверьте полётное и ночное время."); return; }
     if (activity === "flight" && segments.some((item) => !/^\d*$/.test(item.dayLandings) || !/^\d*$/.test(item.nightLandings))) { setError("Количество посадок указывается целым неотрицательным числом."); return; }
     if (activity === "flight" && segments.some((item) => item.excludeFromWork && item.excludedWork && !normalizeTime(item.excludedWork))) { setError("Проверьте время, которое не учитывается в рабочем времени."); return; }
@@ -2732,6 +2728,21 @@ function ShiftModal({
   </Modal>;
 }
 
+function defaultCrewSeat(segment: Pick<SegmentDraft, "seat" | "aircraftType" | "aircraft">): Seat {
+  return segment.seat !== "КВС" || (segment.aircraftType === "AW139" && segment.aircraft === "RA-01697") ? "КВС" : "Пилот";
+}
+
+function hasCrewQualification(person: Person, aircraftType: string, seat: Seat): boolean {
+  return person.aircraftTypes.includes(aircraftType) && person.qualifications.some((qualification) =>
+    qualification.aircraftTypes.includes(aircraftType) && qualification.seats.some((value) => {
+      const role = value.toLocaleLowerCase("ru-RU");
+      const commander = role === "квс" || role === "командир вс";
+      const instructor = role.includes("инструктор");
+      return seat === "КВС" ? commander : seat === "Пилот-инструктор" ? instructor
+        : commander || instructor || /^(пилот|2-й пилот|второй пилот|2п)$/.test(role);
+    }));
+}
+
 function SegmentDraftFields({
   segment,
   partLabel,
@@ -2751,23 +2762,25 @@ function SegmentDraftFields({
   selectedAircraftTypes: string[];
   onChange: (patch: Partial<SegmentDraft>) => void;
 }) {
-  const commanderOptions = people.filter((person) =>
-    person.active
-    && person.id !== primaryPersonId
-    && person.aircraftTypes.includes(segment.aircraftType)
-    && person.qualifications.some((qualification) =>
-      qualification.aircraftTypes.includes(segment.aircraftType)
-      && qualification.seats.some((seat) => seat === "КВС" || seat === "Командир ВС")))
+  const otherSeat = linkedCrewSeat(segment) ?? defaultCrewSeat(segment);
+  const memberOptions = people.filter((person) =>
+    person.id !== primaryPersonId
+    && (person.active || person.id === segment.commanderPersonId)
+    && hasCrewQualification(person, segment.aircraftType, otherSeat))
     .sort((left, right) => left.name.localeCompare(right.name, "ru-RU"));
   const isAw139Crew = segment.aircraftType === "AW139" && segment.aircraft === "RA-01697";
   return <section className={partLabel ? "split-part-card" : ""}>
     {partLabel && <div className="split-part-heading"><strong>{partLabel}</strong><span>{segment.splitPart === 1 ? "до перерыва" : "после перерыва"}</span></div>}
     <div className="segment-field-grid">
-      <Field label="Тип ВС"><select required disabled={!personSelected || !selectedAircraftTypes.length} value={segment.aircraftType} onChange={(event) => onChange({ aircraftType: event.target.value, aircraft: "", commanderPersonId: undefined, crewPairing: undefined })}><option value="">{!personSelected ? "Сначала выберите сотрудника" : selectedAircraftTypes.length ? "Выберите тип ВС" : "Нет указанных типов ВС"}</option>{selectedAircraftTypes.map((type) => <option key={type} value={type}>{type}</option>)}</select></Field>
-      <Field label="Бортовой №"><AircraftNumberSelect fleet={fleet} aircraftType={segment.aircraftType} value={segment.aircraft} onChange={(value) => onChange({ aircraft: value, commanderPersonId: undefined, crewPairing: undefined })} /></Field>
-      <Field label="Кресло"><select value={segment.seat} onChange={(event) => { const seat = event.target.value as Seat; onChange({ seat, commanderPersonId: undefined, crewPairing: seat === "Пилот-инструктор" ? "instructor_commander" : undefined }); }}>{seatOptions.map((seat) => <option key={seat}>{seat}</option>)}</select></Field>
-      {segment.seat === "Пилот-инструктор" && <Field label="КВС в экипаже" hint="Запись появится у обоих сотрудников"><select required={isAw139Crew} value={segment.commanderPersonId ?? ""} onChange={(event) => onChange({ commanderPersonId: event.target.value || undefined })}><option value="">{isAw139Crew ? "Выберите КВС" : "Не указывать КВС"}</option>{commanderOptions.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}</select></Field>}
-      {segment.seat === "КВС" && isAw139Crew && <Field label="Пилот в экипаже" hint="Налёт обоим будет учтён как КВС"><select required value={segment.crewPairing === "pic_pilot" ? segment.commanderPersonId ?? "" : ""} onChange={(event) => onChange({ commanderPersonId: event.target.value || undefined, crewPairing: event.target.value ? "pic_pilot" : undefined })}><option value="">Выберите пилота</option>{commanderOptions.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}</select></Field>}
+      <Field label="Тип ВС"><select required disabled={!personSelected || !selectedAircraftTypes.length} value={segment.aircraftType} onChange={(event) => onChange({ aircraftType: event.target.value, aircraft: "", commanderPersonId: undefined, crewSeat: undefined, crewPairing: undefined })}><option value="">{!personSelected ? "Сначала выберите сотрудника" : selectedAircraftTypes.length ? "Выберите тип ВС" : "Нет указанных типов ВС"}</option>{selectedAircraftTypes.map((type) => <option key={type} value={type}>{type}</option>)}</select></Field>
+      <Field label="Бортовой №"><AircraftNumberSelect fleet={fleet} aircraftType={segment.aircraftType} value={segment.aircraft} onChange={(value) => onChange({ aircraft: value })} /></Field>
+      <Field label="Кресло"><select value={segment.seat} onChange={(event) => onChange({ seat: event.target.value as Seat, crewSeat: segment.commanderPersonId ? otherSeat : undefined, crewPairing: undefined })}>{seatOptions.map((seat) => <option key={seat}>{seat}</option>)}</select></Field>
+      <Field label="Кресло второго сотрудника"><select value={otherSeat} onChange={(event) => {
+        const crewSeat = event.target.value as Seat;
+        const selected = people.find((person) => person.id === segment.commanderPersonId);
+        onChange({ crewSeat, crewPairing: undefined, commanderPersonId: selected && hasCrewQualification(selected, segment.aircraftType, crewSeat) ? selected.id : undefined });
+      }}>{seatOptions.map((seat) => <option key={seat}>{seat}</option>)}</select></Field>
+      <Field label="Второй член экипажа" hint="Одна запись для обоих сотрудников"><select required={isAw139Crew} disabled={!personSelected || !segment.aircraftType} value={segment.commanderPersonId ?? ""} onChange={(event) => onChange({ commanderPersonId: event.target.value || undefined, crewSeat: otherSeat, crewPairing: undefined })}><option value="">{isAw139Crew ? "Выберите сотрудника" : "Без второго сотрудника"}</option>{memberOptions.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}{segment.commanderPersonId && !memberOptions.some((person) => person.id === segment.commanderPersonId) && <option value={segment.commanderPersonId} disabled>{people.find((person) => person.id === segment.commanderPersonId)?.name ?? "Сотрудник не найден"} · проверьте допуск</option>}</select></Field>
       <Field label="Начало смены" hint="0830 → 08:30"><TimeEntry required clock value={segment.dutyStart} onChange={(value) => onChange({ dutyStart: value })} /></Field>
       <Field label="Конец смены" hint="1630 → 16:30"><TimeEntry required clock value={segment.dutyEnd} onChange={(value) => onChange({ dutyEnd: value })} /></Field>
       <Field label="Полётное" hint="0130 → 01:30"><TimeEntry value={segment.flight} onChange={(value) => onChange({ flight: value })} /></Field>

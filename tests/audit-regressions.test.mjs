@@ -90,3 +90,11 @@ test('public build contains no embedded personnel seed records or historical wor
     assert.doesNotMatch(source,/registry-order-5|medical-referral-13|barkov-source\.xlsx/);
   }
 });
+
+test("restoring a linked crew member restores their recorded role without overwriting flight time", () => {
+ const saved=[{id:'shared',personId:'q',segments:[{id:'s',seat:'КВС',crewSeat:'Пилот-инструктор',commanderPersonId:'p',flightMinutes:40}]}];
+ const current=[{id:'shared',personId:'q',segments:[{id:'s',seat:'КВС',flightMinutes:90}]}];
+ const restored=restorePersonShifts(current,saved,'p');
+ assert.equal(restored[0].segments[0].crewSeat,'Пилот-инструктор');
+ assert.equal(restored[0].segments[0].flightMinutes,90);
+});

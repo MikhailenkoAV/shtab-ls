@@ -1,7 +1,11 @@
+export const crewSeats = ["КВС", "Пилот-инструктор", "Пилот"] as const;
+export type CrewSeat = typeof crewSeats[number];
+
 export type CrewSegmentRef = {
   id?: string;
   seat?: string;
-  commanderPersonId?: string;
+  commanderPersonId?: string; // Historical field name; identifies the other crew member.
+  crewSeat?: CrewSeat;
   crewPairing?: "instructor_commander" | "pic_pilot";
   dutyStart?: string;
   dutyEnd?: string;
@@ -18,6 +22,17 @@ export type CrewShiftRef<S extends CrewSegmentRef = CrewSegmentRef> = {
   linkedSourceShiftId?: string;
   linkedPrimaryPersonId?: string;
 };
+
+/** Legacy instructor + commander and AW139 double-PIC records retain their original credited roles. */
+export function linkedCrewSeat(segment: CrewSegmentRef): CrewSeat | undefined {
+  if (segment.crewSeat && crewSeats.includes(segment.crewSeat)) return segment.crewSeat;
+  if (segment.seat?.toLocaleLowerCase("ru-RU").includes("инструктор") || segment.crewPairing === "pic_pilot") return "КВС";
+  return undefined;
+}
+
+export function linkedCrewPersonId(segment: CrewSegmentRef): string | undefined {
+  return linkedCrewSeat(segment) ? segment.commanderPersonId?.trim() || undefined : undefined;
+}
 
 function clockMinutes(value?: string): number | null {
   const match = /^(\d{1,2}):(\d{2})$/.exec(value ?? "");
@@ -65,13 +80,11 @@ export function expandLinkedCrewShifts<
   const expanded: T[] = [];
   shifts.forEach((shift) => {
     expanded.push(shift);
-    if (shift.activity !== "flight") return;
+    if (shift.activity !== "flight" || shift.linkedSourceShiftId) return;
 
     const segmentsByCommander = new Map<string, S[]>();
     shift.segments.forEach((segment) => {
-      const commanderPersonId = segment.seat?.toLocaleLowerCase("ru-RU").includes("инструктор") || segment.crewPairing === "pic_pilot"
-        ? segment.commanderPersonId?.trim()
-        : "";
+      const commanderPersonId = linkedCrewPersonId(segment);
       if (!commanderPersonId || commanderPersonId === shift.personId) return;
       segmentsByCommander.set(commanderPersonId, [
         ...(segmentsByCommander.get(commanderPersonId) ?? []),
@@ -82,8 +95,9 @@ export function expandLinkedCrewShifts<
     segmentsByCommander.forEach((segments, commanderPersonId) => {
       const commanderSegments = segments.map((segment) => ({
         ...segment,
-        seat: "КВС",
+        seat: linkedCrewSeat(segment),
         commanderPersonId: undefined,
+        crewSeat: undefined,
       })) as S[];
       const firstStart = [...commanderSegments]
         .map((segment) => segment.dutyStart ?? "")

@@ -138,3 +138,11 @@ test("a legacy Excel baseline also adds July journal flights without re-import",
   assert.equal(result.total.siteMinutes, 60);
   assert.equal(result.entries.length, 1);
 });
+
+test("a plain Pilot seat is credited to second-pilot time, not PIC or instructor", () => {
+ const result = buildFlightBook("pilot", [shift({segments:[{...shift().segments[0],seat:"Пилот"}]})], []);
+ assert.equal(result.total.totalMinutes,60);
+ assert.equal(result.total.secondPilotMinutes,60);
+ assert.equal(result.total.picMinutes,0);
+ assert.equal(result.total.instructorMinutes,0);
+});

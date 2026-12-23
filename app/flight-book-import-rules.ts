@@ -139,7 +139,7 @@ function parseMonthlyFlightBookImport(
       current.nightMinutes += nightMinutes;
       if (/^квс$|командир/.test(seat)) current.picMinutes += flightMinutes;
       else if (/^пи$|инструктор/.test(seat)) current.instructorMinutes += flightMinutes;
-      else if (/2п|2-й|второй/.test(seat)) current.secondPilotMinutes += flightMinutes;
+      else if (/^пилот$|2п|2-й|второй/.test(seat)) current.secondPilotMinutes += flightMinutes;
       else issues.push({ level: "warning", row: rowIndex + 1, message: `Не распознано кресло «${text(row[offset + 5])}» для ${aircraftType}. Налёт включён только в общий.` });
       if (nightMinutes > flightMinutes) issues.push({ level: "error", row: rowIndex + 1, message: `Ночной налёт больше общего налёта в строке ${aircraftType}.` });
       totals.set(aircraftType, current);

@@ -1,7 +1,7 @@
 import { aircraftNumbersByType } from "./aircraft-rules.ts";
 
 export type ImportedActivity = "flight" | "trip" | "office" | "periodic_training" | "ground_training" | "standby" | "vacation" | "dayoff";
-export type ImportedSeat = "КВС" | "Пилот-инструктор";
+export type ImportedSeat = "КВС" | "Пилот-инструктор" | "Пилот";
 
 export type WorkTimeImportPerson = {
   id: string;
@@ -166,6 +166,7 @@ function inferSeat(person: WorkTimeImportPerson, aircraftType: string, note: str
   const canCommand = seats.some((seat) => seat === "КВС" || seat === "Командир ВС");
   const canInstruct = seats.some((seat) => seat.includes("инструктор"));
   if (canInstruct && !canCommand) return { seat: "Пилот-инструктор", uncertain: false };
+  if (!canCommand && !canInstruct && seats.some((seat) => /^(пилот|2-й пилот|второй пилот|2п)$/i.test(seat))) return { seat: "Пилот", uncertain: false };
   return { seat: "КВС", uncertain: canCommand && canInstruct };
 }
 

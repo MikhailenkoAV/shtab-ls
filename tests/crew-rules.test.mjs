@@ -81,3 +81,36 @@ test("AW139 PIC plus pilot creates two PIC records while the source shift stays 
   assert.equal(expanded[1].segments[0].flightMinutes, 150);
   assert.equal(expanded[1].linkedSourceShiftId, "aw139-shared");
 });
+
+test("every first/second seat combination creates one source and one linked record with distinct roles", () => {
+  for (const seat of ["КВС", "Пилот-инструктор", "Пилот"]) {
+    for (const crewSeat of ["КВС", "Пилот-инструктор", "Пилот"]) {
+      const shifts = [{ id: "shared", personId: "a", activity: "flight", segments: [
+        { id: "f", seat, crewSeat, commanderPersonId: "b", dutyStart: "22:00", dutyEnd: "02:00", flightMinutes: 120, nightMinutes: 60 },
+      ] }];
+      const expanded = expandLinkedCrewShifts(JSON.parse(JSON.stringify(shifts)));
+      assert.equal(expanded.length, 2);
+      assert.equal(expanded[0].segments[0].seat, seat);
+      assert.equal(expanded[1].segments[0].seat, crewSeat);
+      assert.equal(expanded[1].segments[0].flightMinutes, 120);
+      assert.equal(expanded[1].segments[0].nightMinutes, 60);
+      assert.equal(expanded[1].workMinutes, 240);
+      assert.equal(expanded[1].linkedSourceShiftId, "shared");
+      assert.equal(expanded[1].segments[0].commanderPersonId, undefined);
+      assert.equal(shifts.length, 1);
+    }
+  }
+});
+
+test("crew changes across segments retain distinct seats and one linked record per person; singleton and self link do not expand", () => {
+ const source = {id:"x",personId:"a",activity:"flight",segments:[
+  {id:"1",seat:"КВС",crewSeat:"Пилот",commanderPersonId:"b",dutyStart:"08:00",dutyEnd:"11:00"},
+  {id:"2",seat:"Пилот",crewSeat:"КВС",commanderPersonId:"b",dutyStart:"12:00",dutyEnd:"16:00"},
+  {id:"3",seat:"КВС",crewSeat:"КВС",commanderPersonId:"a"},
+  {id:"4",seat:"КВС",crewSeat:"КВС"},
+ ]};
+ const expanded = expandLinkedCrewShifts([source]);
+ assert.equal(expanded.length,2);
+ assert.deepEqual(expanded[1].segments.map(x=>x.seat),["Пилот","КВС"]);
+ assert.equal(expanded[1].workMinutes,420);
+});

@@ -186,7 +186,7 @@ export function buildFlightBook(
       addTotals(row, {
         totalMinutes: flightMinutes,
         picMinutes: /квс|командир/i.test(seat) && !/инструктор/i.test(seat) ? flightMinutes : 0,
-        secondPilotMinutes: /2п|втор/i.test(seat) ? flightMinutes : 0,
+        secondPilotMinutes: /^пилот$|2п|2-й|втор/i.test(seat) ? flightMinutes : 0,
         instructorMinutes: /инструктор/i.test(seat) ? flightMinutes : 0,
         nightMinutes,
         siteMinutes: flightMinutes,
@@ -215,7 +215,7 @@ export function buildFlightBook(
       addTotals(ensure(aircraftType), {
         totalMinutes: flightMinutes,
         picMinutes: /квс|командир/i.test(seat) && !/инструктор/i.test(seat) ? flightMinutes : 0,
-        secondPilotMinutes: /2п|втор/i.test(seat) ? flightMinutes : 0,
+        secondPilotMinutes: /^пилот$|2п|2-й|втор/i.test(seat) ? flightMinutes : 0,
         instructorMinutes: /инструктор/i.test(seat) ? flightMinutes : 0,
         nightMinutes,
       });

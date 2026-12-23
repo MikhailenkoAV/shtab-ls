@@ -19,7 +19,7 @@ export type FlightTaskDraft = {
   aircraftType: string;
   aircraft: string;
   purpose: string;
-  seat: "КВС" | "Пилот-инструктор";
+  seat: "КВС" | "Пилот-инструктор" | "Пилот";
   legs: FlightTaskLegDraft[];
   note: string;
 };
