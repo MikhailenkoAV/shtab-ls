@@ -1,6 +1,7 @@
 import { canonicalAircraftType } from "./aircraft-rules.ts";
 import { personMatchKey } from "./work-time-import-rules.ts";
-import type { WorkTimeImportPerson } from "./work-time-import-rules.ts";
+import { defaultCrewSeat, hasCrewQualification } from "./crew-rules.ts";
+import type { ImportedWorkTimeShift, WorkTimeImportPerson } from "./work-time-import-rules.ts";
 
 export type FlightTaskLegDraft = {
   id: string;
@@ -20,6 +21,8 @@ export type FlightTaskDraft = {
   aircraft: string;
   purpose: string;
   seat: "КВС" | "Пилот-инструктор" | "Пилот";
+  commanderPersonId?: string;
+  crewSeat?: FlightTaskDraft["seat"];
   legs: FlightTaskLegDraft[];
   note: string;
 };
@@ -234,4 +237,38 @@ export function sumFlightTaskLegs(legs: FlightTaskLegDraft[]) {
     dayLandings: result.dayLandings + Math.max(0, leg.dayLandings || 0),
     nightLandings: result.nightLandings + Math.max(0, leg.nightLandings || 0),
   }), { flightMinutes: 0, nightMinutes: 0, dayLandings: 0, nightLandings: 0 });
+}
+
+
+/** The PDF is reviewed by the user; a linked crew shares one stored shift. */
+export function buildFlightTaskShift(draft: FlightTaskDraft, people: WorkTimeImportPerson[]): ImportedWorkTimeShift {
+  const dutyStart = normalizedClock(draft.dutyStart);
+  const dutyEnd = normalizedClock(draft.dutyEnd);
+  if (!draft.personId || !draft.date || !dutyStart || !dutyEnd || !draft.aircraftType || !draft.aircraft || !draft.legs.length) {
+    throw new Error("Заполните сотрудника, дату, границы смены, тип ВС, борт и хотя бы один полёт.");
+  }
+  const totals = sumFlightTaskLegs(draft.legs);
+  if (totals.nightMinutes > totals.flightMinutes) throw new Error("Ночной налёт не может превышать общее полётное время.");
+  const crewSeat = draft.crewSeat ?? defaultCrewSeat(draft);
+  if (draft.aircraftType === "AW139" && draft.aircraft === "RA-01697" && !draft.commanderPersonId) {
+    throw new Error("Для RA-01697 укажите второго члена экипажа.");
+  }
+  if (draft.commanderPersonId) {
+    const other = people.find((person) => person.id === draft.commanderPersonId);
+    if (!other?.active || other.id === draft.personId || !hasCrewQualification(other, draft.aircraftType, crewSeat)) {
+      throw new Error("Второй член экипажа должен быть другим сотрудником с допуском на выбранный тип и кресло.");
+    }
+  }
+  const minutes = (clock: string) => { const [h, m] = clock.split(":").map(Number); return h * 60 + m; };
+  const segments = draft.legs.map((leg) => ({
+    id: leg.id || uid(), aircraft: draft.aircraft, aircraftType: canonicalAircraftType(draft.aircraftType), seat: draft.seat,
+    commanderPersonId: draft.commanderPersonId || undefined, crewSeat: draft.commanderPersonId ? crewSeat : undefined,
+    purpose: draft.purpose, dutyStart, dutyEnd, flightMinutes: Math.max(0, leg.flightMinutes), nightMinutes: Math.max(0, leg.nightMinutes),
+    dayLandings: Math.max(0, Math.floor(leg.dayLandings)), nightLandings: Math.max(0, Math.floor(leg.nightLandings)), splitShift: false,
+  }));
+  return {
+    id: uid(), personId: draft.personId, date: draft.date, activity: "flight", start: dutyStart,
+    workMinutes: (minutes(dutyEnd) - minutes(dutyStart) + 1440) % 1440, segments, note: draft.note.trim(),
+    createdAt: new Date().toISOString(),
+  };
 }

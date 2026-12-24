@@ -1,6 +1,21 @@
 export const crewSeats = ["КВС", "Пилот-инструктор", "Пилот"] as const;
 export type CrewSeat = typeof crewSeats[number];
 
+export function defaultCrewSeat(segment: { seat: string; aircraftType: string; aircraft: string }): CrewSeat {
+  return segment.seat !== "КВС" || (segment.aircraftType === "AW139" && segment.aircraft === "RA-01697") ? "КВС" : "Пилот";
+}
+
+export function hasCrewQualification(person: { aircraftTypes: string[]; qualifications: { aircraftTypes: string[]; seats: string[] }[] }, aircraftType: string, seat: CrewSeat): boolean {
+  return person.aircraftTypes.includes(aircraftType) && person.qualifications.some((qualification) =>
+    qualification.aircraftTypes.includes(aircraftType) && qualification.seats.some((value) => {
+      const role = value.toLocaleLowerCase("ru-RU");
+      const commander = role === "квс" || role === "командир вс";
+      const instructor = role.includes("инструктор");
+      return seat === "КВС" ? commander : seat === "Пилот-инструктор" ? instructor
+        : commander || instructor || /^(пилот|2-й пилот|второй пилот|2п)$/.test(role);
+    }));
+}
+
 export type CrewSegmentRef = {
   id?: string;
   seat?: string;

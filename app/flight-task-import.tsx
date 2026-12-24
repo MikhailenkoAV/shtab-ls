@@ -2,12 +2,13 @@
 /* eslint-disable @next/next/no-img-element -- previews are generated locally from the selected PDF */
 
 import { ChangeEvent, FormEvent, useEffect, useMemo, useState } from "react";
-import { aircraftNumbersForType, canonicalAircraftType } from "./aircraft-rules";
+import { aircraftNumbersForType } from "./aircraft-rules";
 import type {
   FlightTaskDraft,
   FlightTaskLegDraft,
 } from "./flight-task-import-rules";
-import { buildFlightTaskOcr, normalizedClock, sumFlightTaskLegs } from "./flight-task-import-rules";
+import { buildFlightTaskOcr, buildFlightTaskShift, sumFlightTaskLegs } from "./flight-task-import-rules";
+import { crewSeats, defaultCrewSeat, hasCrewQualification } from "./crew-rules";
 import type { ImportedWorkTimeShift, WorkTimeImportPerson } from "./work-time-import-rules";
 
 const uid = () => globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
@@ -132,15 +133,6 @@ function emptyDraft(): FlightTaskDraft {
   };
 }
 
-function intervalMinutes(start: string, end: string) {
-  const [startHours, startMinutes] = start.split(":").map(Number);
-  const [endHours, endMinutes] = end.split(":").map(Number);
-  if (![startHours, startMinutes, endHours, endMinutes].every(Number.isFinite)) return 0;
-  const from = startHours * 60 + startMinutes;
-  const to = endHours * 60 + endMinutes;
-  return to >= from ? to - from : 1_440 - from + to;
-}
-
 export function FlightTaskImportModal({ people, onClose, onSubmit }: {
   people: WorkTimeImportPerson[];
   onClose: () => void;
@@ -159,6 +151,10 @@ export function FlightTaskImportModal({ people, onClose, onSubmit }: {
   const person = people.find((item) => item.id === draft.personId);
   const availableTypes = useMemo(() => [...new Set([...(person?.aircraftTypes ?? []), draft.aircraftType].filter(Boolean))].sort(), [person, draft.aircraftType]);
   const availableNumbers = aircraftNumbersForType(draft.aircraftType);
+  const otherSeat = draft.crewSeat ?? defaultCrewSeat(draft);
+  const memberOptions = people.filter((item) => item.active && item.id !== draft.personId
+    && hasCrewQualification(item, draft.aircraftType, otherSeat)).sort((a, b) => a.name.localeCompare(b.name, "ru-RU"));
+  const isAw139Crew = draft.aircraftType === "AW139" && draft.aircraft === "RA-01697";
   const totals = useMemo(() => sumFlightTaskLegs(draft.legs), [draft.legs]);
 
   useEffect(() => () => previewUrls.forEach((url) => { if (url.startsWith("blob:")) URL.revokeObjectURL(url); }), [previewUrls]);
@@ -170,7 +166,7 @@ export function FlightTaskImportModal({ people, onClose, onSubmit }: {
     if (selected.type !== "application/pdf" && !selected.name.toLocaleLowerCase("ru-RU").endsWith(".pdf")) {
       setError("Выберите полётное задание в формате PDF."); return;
     }
-    setFile(selected); setReading(true); setError(""); setWarnings([]); setProgress(0); setStatus("Подготавливаю документ…");
+    setFile(selected); setDraft(emptyDraft()); setReading(true); setError(""); setWarnings([]); setProgress(0); setStatus("Подготавливаю документ…");
     try {
       const recognized = await recognizeFlightTask(selected, people, (message, percent) => { setStatus(message); setProgress(percent); });
       setDraft(recognized.result.draft);
@@ -192,27 +188,17 @@ export function FlightTaskImportModal({ people, onClose, onSubmit }: {
 
   function submit(event: FormEvent) {
     event.preventDefault(); setError("");
-    const dutyStart = normalizedClock(draft.dutyStart);
-    const dutyEnd = normalizedClock(draft.dutyEnd);
-    if (!draft.personId || !draft.date || !dutyStart || !dutyEnd || !draft.aircraftType || !draft.aircraft || !draft.legs.length) {
-      setError("Заполните сотрудника, дату, границы смены, тип ВС, борт и хотя бы один полёт."); return;
+    try {
+      onSubmit([buildFlightTaskShift(draft, people)]);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Не удалось подготовить смену.");
     }
-    if (totals.nightMinutes > totals.flightMinutes) { setError("Ночной налёт не может превышать общее полётное время."); return; }
-    const createdAt = new Date().toISOString();
-    const shiftId = uid();
-    const segments = draft.legs.map((leg) => ({
-      id: leg.id || uid(), aircraft: draft.aircraft, aircraftType: canonicalAircraftType(draft.aircraftType), seat: draft.seat,
-      purpose: draft.purpose, dutyStart, dutyEnd, flightMinutes: Math.max(0, leg.flightMinutes), nightMinutes: Math.max(0, leg.nightMinutes),
-      dayLandings: Math.max(0, Math.floor(leg.dayLandings)), nightLandings: Math.max(0, Math.floor(leg.nightLandings)), splitShift: false,
-    }));
-    onSubmit([{ id: shiftId, personId: draft.personId, date: draft.date, activity: "flight", start: dutyStart,
-      workMinutes: intervalMinutes(dutyStart, dutyEnd), segments, note: draft.note.trim(), createdAt }]);
   }
 
   return <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !reading) onClose(); }}>
     <section className="modal extra-wide flight-task-import-modal" role="dialog" aria-modal="true" aria-labelledby="flight-task-import-title">
       <header><div><p className="eyebrow">Полётные смены</p><h2 id="flight-task-import-title">Импорт полётного задания</h2><span>Распознавание «Отчёта о рейсе» с обязательной проверкой перед сохранением</span></div><button className="modal-close" disabled={reading} aria-label="Закрыть" onClick={onClose}>×</button></header>
-      {!file ? <div className="flight-task-start"><label className="file-drop"><input hidden type="file" accept="application/pdf,.pdf" onChange={readFile} /><span>Выбрать полётное задание PDF</span><small>Обрабатываются первые две страницы. Документ не отправляется в базу и сторонние сервисы.</small></label><div className="import-note"><strong>Что будет заполнено</strong><span>Сотрудник, дата, начало и окончание смены, тип и борт ВС, цель, налёт, ночь и посадки. Результат сначала откроется как редактируемый черновик.</span></div></div> : <>
+      {!file ? <div className="flight-task-start"><label className="file-drop"><input hidden type="file" accept="application/pdf,.pdf" onChange={readFile} /><span>Выбрать полётное задание PDF</span><small>Обрабатываются первые две страницы. Документ не отправляется в базу и сторонние сервисы.</small></label><div className="import-note"><strong>Что будет заполнено</strong><span>Сотрудник, дата, начало и окончание смены, тип и борт ВС, цель, налёт, ночь и посадки. Результат сначала откроется как редактируемый черновик. Второго члена экипажа можно выбрать вручную.</span></div></div> : <>
         {reading && <div className="flight-task-reading"><span className="sync-spinner" /><strong>{status}</strong><progress max="100" value={progress} /><small>{progress}% · скорость зависит от компьютера и качества скана</small></div>}
         {!reading && <form className="flight-task-review" onSubmit={submit}>
           <aside className="flight-task-preview"><div className="flight-task-page-tabs"><button type="button" className={activePage === 0 ? "active" : ""} onClick={() => setActivePage(0)}>Задание</button><button type="button" className={activePage === 1 ? "active" : ""} onClick={() => setActivePage(1)}>Отчёт о рейсе</button></div>{previewUrls.length > 1 ? <img src={previewUrls[activePage] ?? previewUrls[0]} alt={activePage ? "Страница Отчёт о рейсе" : "Первая страница полётного задания"} /> : previewUrls[0] ? <object data={previewUrls[0]} type="application/pdf" aria-label="Полётное задание" /> : null}</aside>
@@ -220,10 +206,11 @@ export function FlightTaskImportModal({ people, onClose, onSubmit }: {
             <div className="flight-task-confidence"><div><strong>Распознано полей: {recognizedFields} из 8</strong><span>{warnings.length ? `Требует проверки: ${warnings.length}` : "Основные поля найдены"}</span></div><label className="file-replace"><input hidden type="file" accept="application/pdf,.pdf" onChange={readFile} />Выбрать другой PDF</label></div>
             {warnings.length > 0 && <div className="work-import-issues"><div className="section-label"><strong>Проверьте значения</strong><span>{warnings.length}</span></div><ul>{warnings.map((warning) => <li className="seat" key={warning}>{warning}</li>)}</ul></div>}
             {error && <div className="import-error">{error}</div>}
-            <div className="form-grid two"><label className="field"><span>Сотрудник</span><select required value={draft.personId} onChange={(event) => setDraft((current) => ({ ...current, personId: event.target.value }))}><option value="">Выберите сотрудника{draft.personText ? ` · найдено: ${draft.personText}` : ""}</option>{people.filter((item) => item.active).sort((a, b) => a.name.localeCompare(b.name, "ru-RU")).map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label><label className="field"><span>Дата</span><input required type="date" value={draft.date} onChange={(event) => setDraft((current) => ({ ...current, date: event.target.value }))} /></label></div>
+            <div className="form-grid two"><label className="field"><span>Сотрудник</span><select required value={draft.personId} onChange={(event) => setDraft((current) => ({ ...current, personId: event.target.value, commanderPersonId: undefined, crewSeat: undefined }))}><option value="">Выберите сотрудника{draft.personText ? ` · найдено: ${draft.personText}` : ""}</option>{people.filter((item) => item.active).sort((a, b) => a.name.localeCompare(b.name, "ru-RU")).map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label><label className="field"><span>Дата</span><input required type="date" value={draft.date} onChange={(event) => setDraft((current) => ({ ...current, date: event.target.value }))} /></label></div>
             <div className="form-grid two"><label className="field"><span>Начало смены</span><input required value={draft.dutyStart} placeholder="06:00" onChange={(event) => setDraft((current) => ({ ...current, dutyStart: event.target.value }))} /></label><label className="field"><span>Окончание смены</span><input required value={draft.dutyEnd} placeholder="14:45" onChange={(event) => setDraft((current) => ({ ...current, dutyEnd: event.target.value }))} /></label></div>
-            <div className="form-grid two"><label className="field"><span>Тип ВС</span><select required value={draft.aircraftType} onChange={(event) => setDraft((current) => ({ ...current, aircraftType: event.target.value, aircraft: "" }))}><option value="">Выберите тип ВС</option>{availableTypes.map((type) => <option key={type}>{type}</option>)}</select></label><label className="field"><span>Бортовой №</span><select required value={draft.aircraft} onChange={(event) => setDraft((current) => ({ ...current, aircraft: event.target.value }))}><option value="">Выберите борт</option>{[...new Set([...availableNumbers, draft.aircraft].filter(Boolean))].map((number) => <option key={number}>{number}</option>)}</select></label></div>
-            <div className="form-grid two"><label className="field"><span>Цель</span><select value={draft.purpose} onChange={(event) => setDraft((current) => ({ ...current, purpose: event.target.value }))}>{["КВП", "АОН", "АР", "АОН (УТП)"].map((purpose) => <option key={purpose}>{purpose}</option>)}</select></label><label className="field"><span>Кресло</span><select value={draft.seat} onChange={(event) => setDraft((current) => ({ ...current, seat: event.target.value as FlightTaskDraft["seat"] }))}><option>КВС</option><option>Пилот-инструктор</option><option>Пилот</option></select></label></div>
+            <div className="form-grid two"><label className="field"><span>Тип ВС</span><select required value={draft.aircraftType} onChange={(event) => setDraft((current) => ({ ...current, aircraftType: event.target.value, aircraft: "", commanderPersonId: undefined, crewSeat: undefined }))}><option value="">Выберите тип ВС</option>{availableTypes.map((type) => <option key={type}>{type}</option>)}</select></label><label className="field"><span>Бортовой №</span><select required value={draft.aircraft} onChange={(event) => setDraft((current) => ({ ...current, aircraft: event.target.value }))}><option value="">Выберите борт</option>{[...new Set([...availableNumbers, draft.aircraft].filter(Boolean))].map((number) => <option key={number}>{number}</option>)}</select></label></div>
+            <div className="form-grid two"><label className="field"><span>Цель</span><select value={draft.purpose} onChange={(event) => setDraft((current) => ({ ...current, purpose: event.target.value }))}>{["КВП", "АОН", "АР", "АОН (УТП)"].map((purpose) => <option key={purpose}>{purpose}</option>)}</select></label><label className="field"><span>Кресло</span><select value={draft.seat} onChange={(event) => setDraft((current) => ({ ...current, seat: event.target.value as FlightTaskDraft["seat"], crewSeat: current.commanderPersonId ? otherSeat : undefined }))}><option>КВС</option><option>Пилот-инструктор</option><option>Пилот</option></select></label></div>
+            <div className="form-grid two"><label className="field"><span>Кресло второго сотрудника</span><select value={otherSeat} onChange={(event) => { const crewSeat = event.target.value as FlightTaskDraft["seat"]; setDraft((current) => ({ ...current, crewSeat, commanderPersonId: people.some((item) => item.id === current.commanderPersonId && hasCrewQualification(item, current.aircraftType, crewSeat)) ? current.commanderPersonId : undefined })); }}>{crewSeats.map((seat) => <option key={seat}>{seat}</option>)}</select></label><label className="field"><span>Второй член экипажа</span><select required={isAw139Crew} disabled={!draft.personId || !draft.aircraftType} value={draft.commanderPersonId ?? ""} onChange={(event) => setDraft((current) => ({ ...current, commanderPersonId: event.target.value || undefined, crewSeat: otherSeat }))}><option value="">{isAw139Crew ? "Выберите сотрудника" : "Без второго сотрудника"}</option>{memberOptions.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select><small>Одна запись для обоих сотрудников</small></label></div>
             <div className="section-label"><strong>Полёты внутри смены</strong><button type="button" className="link-button" onClick={() => setDraft((current) => ({ ...current, legs: [...current.legs, { id: uid(), flightMinutes: 0, nightMinutes: 0, dayLandings: 0, nightLandings: 0 }] }))}>+ Добавить полёт</button></div>
             <div className="flight-task-legs">{draft.legs.map((leg, index) => <div className="flight-task-leg" key={leg.id}><strong>{index + 1}</strong><label><span>Полётное</span><input value={durationText(leg.flightMinutes)} onChange={(event) => patchLeg(leg.id, { flightMinutes: parseDuration(event.target.value) })} /></label><label><span>Ночь</span><input value={durationText(leg.nightMinutes)} onChange={(event) => patchLeg(leg.id, { nightMinutes: parseDuration(event.target.value) })} /></label><label><span>Посадки день</span><input type="number" min="0" value={leg.dayLandings} onChange={(event) => patchLeg(leg.id, { dayLandings: Number(event.target.value) })} /></label><label><span>Ночь</span><input type="number" min="0" value={leg.nightLandings} onChange={(event) => patchLeg(leg.id, { nightLandings: Number(event.target.value) })} /></label><button type="button" disabled={draft.legs.length === 1} aria-label="Удалить полёт" onClick={() => setDraft((current) => ({ ...current, legs: current.legs.filter((item) => item.id !== leg.id) }))}>×</button></div>)}</div>
             <div className="flight-task-totals"><span>Смена <strong>{draft.dutyStart || "—"}–{draft.dutyEnd || "—"}</strong></span><span>Налёт <strong>{durationText(totals.flightMinutes)}</strong></span><span>Ночь <strong>{durationText(totals.nightMinutes)}</strong></span><span>Посадки Д/Н <strong>{totals.dayLandings}/{totals.nightLandings}</strong></span></div>

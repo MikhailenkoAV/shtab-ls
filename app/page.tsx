@@ -51,7 +51,7 @@ import {
   compareAttentionDates,
   isControlAttention,
 } from "./control-journal-rules";
-import { crewSeats, expandLinkedCrewShifts, linkedCrewPersonId, linkedCrewSeat } from "./crew-rules";
+import { crewSeats, defaultCrewSeat, expandLinkedCrewShifts, hasCrewQualification, linkedCrewPersonId, linkedCrewSeat } from "./crew-rules";
 import type { CrewSeat } from "./crew-rules";
 import { dashboardRows, isCurrentMonthDate } from "./dashboard-rules";
 import { aircraftUsageSummary, readinessSummary, workloadSummary } from "./dashboard-infographics";
@@ -2166,7 +2166,7 @@ function ShiftsView({
       }
       return <tr data-date={formatDate(row.date)} className="planned-row" key={`busy-${row.entry.id}-${row.date}`}>{dateCells[rowIndex].showDate && <td className="journal-date-cell" rowSpan={dateCells[rowIndex].rowSpan}>{formatDate(row.date)}</td>}<td data-label="Сотрудник"><strong>{person?.name ?? "—"}</strong></td><td data-label="Занятость"><span className="journal-activity">{planBusyLabels[row.entry.activity]}<span className="source-pill">Из месячного плана</span></span></td><td data-label="Полётное время">—</td><td data-label="ВС / кресло">—</td><td data-label="Цель">—</td><td data-label="Рабочее время">—</td><td data-label="Ночь / посадки">—</td><td data-label="Отдых">—</td><td className="note-cell journal-note-col" data-label="Примечание">{row.entry.note || "Из месячного плана"}</td><td className="journal-actions-col" data-label="Действия"><div className="row-actions"><button onClick={() => onEditPlan({ kind: "busy", id: row.entry.id })}>Изменить</button><button className="delete" onClick={() => { if (window.confirm(`Удалить занятость «${planBusyLabels[row.entry.activity]}» за ${formatDate(row.date)}?`)) onDeletePlanBusy(row.entry.id); }}>Удалить</button></div></td></tr>;
     })}</tbody></ResizableJournalTable>)}
-  </section>{reportOpen && <FlightReportModal people={people} shifts={shifts} externalFlights={externalFlights} cumulativeFlightSource={cumulativeFlightSource} assignments={assignments} busyEntries={busyEntries} onClose={() => setReportOpen(false)} onNotify={onNotify} />}{importOpen && <WorkTimeImportModal people={people} shifts={shifts} onClose={() => setImportOpen(false)} onSubmit={(records) => { onImport(records); setImportOpen(false); }} />}{flightTaskImportOpen && <FlightTaskImportModal people={people} onClose={() => setFlightTaskImportOpen(false)} onSubmit={(records) => { onImport(records); setFlightTaskImportOpen(false); onNotify("Полётное задание проверено и добавлено в Единый журнал."); }} />}</>;
+  </section>{reportOpen && <FlightReportModal people={people} shifts={shifts} externalFlights={externalFlights} cumulativeFlightSource={cumulativeFlightSource} assignments={assignments} busyEntries={busyEntries} onClose={() => setReportOpen(false)} onNotify={onNotify} />}{importOpen && <WorkTimeImportModal people={people} shifts={shifts} onClose={() => setImportOpen(false)} onSubmit={(records) => { onImport(records); setImportOpen(false); }} />}{flightTaskImportOpen && <FlightTaskImportModal people={people} onClose={() => setFlightTaskImportOpen(false)} onSubmit={(records) => { onImport(records); setFlightTaskImportOpen(false); }} />}</>;
 }
 
 function RestCell({
@@ -2726,21 +2726,6 @@ function ShiftModal({
       <div className="form-actions split">{onDelete && <button type="button" className="danger-button" onClick={onDelete}>{shift?.periodId ? "Удалить период" : "Удалить запись"}</button>}<span /><button type="button" className="secondary-button" onClick={onClose}>Отмена</button><button type="submit" className="primary-button">{supportsPeriod ? "Сохранить период" : "Сохранить в журнал"}</button></div>
     </form>
   </Modal>;
-}
-
-function defaultCrewSeat(segment: Pick<SegmentDraft, "seat" | "aircraftType" | "aircraft">): Seat {
-  return segment.seat !== "КВС" || (segment.aircraftType === "AW139" && segment.aircraft === "RA-01697") ? "КВС" : "Пилот";
-}
-
-function hasCrewQualification(person: Person, aircraftType: string, seat: Seat): boolean {
-  return person.aircraftTypes.includes(aircraftType) && person.qualifications.some((qualification) =>
-    qualification.aircraftTypes.includes(aircraftType) && qualification.seats.some((value) => {
-      const role = value.toLocaleLowerCase("ru-RU");
-      const commander = role === "квс" || role === "командир вс";
-      const instructor = role.includes("инструктор");
-      return seat === "КВС" ? commander : seat === "Пилот-инструктор" ? instructor
-        : commander || instructor || /^(пилот|2-й пилот|второй пилот|2п)$/.test(role);
-    }));
 }
 
 function SegmentDraftFields({

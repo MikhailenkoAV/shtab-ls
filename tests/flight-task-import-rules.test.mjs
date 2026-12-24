@@ -47,3 +47,54 @@ test("flight task OCR draft maps the sample R44 report to a confirmed shift", ()
     nightLandings: 0,
   });
 });
+
+import { buildFlightTaskShift } from "../app/flight-task-import-rules.ts";
+import { mergeImportedWorkTime } from "../app/work-time-import-rules.ts";
+import { expandLinkedCrewShifts } from "../app/crew-rules.ts";
+import { buildFlightBook } from "../app/flight-book-rules.ts";
+import { buildCumulativeWorkbookModel } from "../app/cumulative-flight-report.ts";
+
+const second = {
+  id: "second", name: "Тестовый Пилот Петрович", active: true, position: "Пилот",
+  aircraftTypes: ["R44"], qualifications: [{ aircraftTypes: ["R44"], seats: ["КВС", "Пилот-инструктор", "Пилот"] }],
+};
+const reviewedDraft = {
+  personId: "elnikov", personText: "", date: "2026-12-24", dutyStart: "08:00", dutyEnd: "12:00",
+  aircraftType: "R44", aircraft: "RA-04186", purpose: "АОН", seat: "КВС", commanderPersonId: "second", crewSeat: "Пилот",
+  legs: [{ id: "flight", flightMinutes: 60, nightMinutes: 0, dayLandings: 1, nightLandings: 0 }], note: "",
+};
+test("PDF import preserves two independently selected roles through the journal and reports without doubling the aircraft", () => {
+  for (const seat of ["КВС", "Пилот-инструктор", "Пилот"]) {
+    for (const crewSeat of ["КВС", "Пилот-инструктор", "Пилот"]) {
+      const staff = [...people, second];
+      const imported = buildFlightTaskShift({ ...reviewedDraft, seat, crewSeat }, staff);
+      const merged = mergeImportedWorkTime([], [imported]);
+      assert.equal(merged.shifts.length, 1);
+      const expanded = expandLinkedCrewShifts(JSON.parse(JSON.stringify(merged.shifts)));
+      assert.equal(expanded.length, 2);
+      assert.equal(expanded[0].segments[0].seat, seat);
+      assert.equal(expanded[1].segments[0].seat, crewSeat);
+      for (const shift of expanded) {
+        assert.equal(shift.workMinutes, 240);
+        const book = buildFlightBook(shift.personId, expanded, [], ["R44"]);
+        assert.equal(book.total.totalMinutes, 60);
+        const role = shift.segments[0].seat;
+        assert.equal(book.total[role === "КВС" ? "picMinutes" : role === "Пилот-инструктор" ? "instructorMinutes" : "secondPilotMinutes"], 60);
+      }
+      const report = buildCumulativeWorkbookModel("2026-12-24", staff, expanded, { aircraft: [], pilots: [] });
+      assert.equal(report.aircraftGroups[0].rows.at(-1).minutes, 60);
+      assert.equal(mergeImportedWorkTime(merged.shifts, [imported]).duplicateRows, 1);
+    }
+  }
+});
+
+test("PDF import disallows self-link, inactive or unqualified crew and still supports one-person records", () => {
+  const staff = [...people, second];
+  assert.throws(() => buildFlightTaskShift({ ...reviewedDraft, commanderPersonId: "elnikov" }, staff), /Второй член/);
+  assert.throws(() => buildFlightTaskShift(reviewedDraft, [...people, { ...second, active: false }]), /Второй член/);
+  assert.throws(() => buildFlightTaskShift(reviewedDraft, [...people, { ...second, qualifications: [] }]), /Второй член/);
+  const single = buildFlightTaskShift({ ...reviewedDraft, commanderPersonId: undefined }, staff);
+  assert.equal(expandLinkedCrewShifts([single]).length, 1);
+  assert.equal(single.segments[0].crewSeat, undefined);
+  assert.throws(() => buildFlightTaskShift({ ...reviewedDraft, aircraftType: "AW139", aircraft: "RA-01697", commanderPersonId: undefined }, staff), /RA-01697/);
+});

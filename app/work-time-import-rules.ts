@@ -17,6 +17,8 @@ export type ImportedWorkTimeSegment = {
   aircraft: string;
   aircraftType?: string;
   seat: ImportedSeat;
+  commanderPersonId?: string;
+  crewSeat?: ImportedSeat;
   purpose: string;
   dutyStart: string;
   dutyEnd: string;
