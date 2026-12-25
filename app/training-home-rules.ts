@@ -1,6 +1,6 @@
 import type { CertificationRecord } from "./personal-files";
 import type { PersonalDocumentDefinition } from "./pilot-profile-rules";
-import { getExpiryState, latestCertificationRecords } from "./personal-files-rules.ts";
+import { certificationHistoryKey, getExpiryState, latestCertificationRecords } from "./personal-files-rules.ts";
 
 const normalize = (value: string) => value.toLocaleLowerCase("ru-RU").replaceAll("ё", "е").replace(/[^a-zа-я0-9]+/g, " ").trim();
 export const familyLabels = { flight_training: "Лётная", periodic_training: "Периодическая" } as const;
@@ -18,11 +18,10 @@ export function trainingAttention(people: Person[], records: CertificationRecord
   const known = definitions.flatMap((definition) => definition.group === "flight_training" || definition.group === "periodic_training"
     ? [{ name: normalize(definition.name), family: definition.group as Family, hasValidity: Boolean(definition.validityDays || definition.validityMonths || Object.values(definition.validityByOperatorMonths ?? {}).some(Boolean)) }] : []);
   const buckets = new Map<string, CertificationRecord[]>();
+  const upcoming = new Map<string, CertificationRecord>();
   const metadata = new Map<string, { family: Family; reviewMissing: boolean }>();
   for (const record of records) {
     if (!peopleById.has(record.personId)) continue;
-    // A scheduled renewal is not yet a replacement for the record in force on this day.
-    if (isCalendarDate(record.startDate) && record.startDate > todayIso) continue;
     const category = normalize(record.category);
     const title = normalize(`${record.certificationType} ${record.documentType}`);
     const exact = known.filter((definition) => definition.name && ` ${title} `.includes(` ${definition.name} `));
@@ -36,6 +35,17 @@ export function trainingAttention(people: Person[], records: CertificationRecord
       && !/бессроч|без срок/.test(normalize(`${record.documentType} ${record.documentAvailable} ${record.note}`));
     if (!record.endDate && !(record.issuedDate || record.startDate || record.number)) continue;
     const key = `${family}|${normalize(record.operator ?? "")}`;
+    // Future starts never replace the currently effective history record.
+    // Keep the first scheduled replacement in the same scope for the
+    // dashboard-only check for uninterrupted calendar-day coverage.
+    if (isCalendarDate(record.startDate) && record.startDate > todayIso) {
+      const renewalKey = `${key}|${certificationHistoryKey(record)}`;
+      const next = upcoming.get(renewalKey);
+      if (!next || record.startDate < next.startDate || (record.startDate === next.startDate && record.id > next.id)) {
+        upcoming.set(renewalKey, record);
+      }
+      continue;
+    }
     const bucket = buckets.get(key) ?? [];
     bucket.push(record);
     buckets.set(key, bucket);
@@ -48,6 +58,15 @@ export function trainingAttention(people: Person[], records: CertificationRecord
     const expiry = isCalendarDate(record.endDate) ? getExpiryState(record, today) : null;
     if (expiry?.level === "valid") return [];
     const days = expiry?.days ?? null;
+    // The old record still applies today. Only hide its impending expiry when
+    // the next explicitly dated renewal extends it without a calendar-day gap.
+    if (days !== null && days >= 0 && (!record.startDate || isCalendarDate(record.startDate))) {
+      const renewal = upcoming.get(`${state.family}|${normalize(record.operator ?? "")}|${certificationHistoryKey(record)}`);
+      const nextDay = new Date(`${record.endDate}T12:00:00Z`);
+      nextDay.setUTCDate(nextDay.getUTCDate() + 1);
+      if (renewal && isCalendarDate(renewal.endDate) && renewal.endDate > record.endDate
+          && renewal.startDate <= nextDay.toISOString().slice(0, 10)) return [];
+    }
     return [{ record, family: state.family, name: peopleById.get(record.personId) ?? "", days }];
   }).sort((a, b) => (a.days ?? Infinity) - (b.days ?? Infinity) || a.name.localeCompare(b.name, "ru-RU"));
 }
