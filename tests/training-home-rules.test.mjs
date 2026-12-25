@@ -55,3 +55,51 @@ test("future-only training is not shown as a currently tracked deadline", () => 
   assert.deepEqual(trainingAttention(people,[upcoming],defs,"2026-12-20"),[]);
   assert.equal(trainingAttention(people,[upcoming],defs,"2026-12-25")[0].days,7);
 });
+
+test("explicit contiguous renewal suppresses only the old dashboard warning, including year-end", () => {
+  const inputs = [
+    record("old", {endDate:"2026-12-31"}),
+    record("renewed", {issuedDate:"2026-12-18",startDate:"2027-01-01",endDate:"2027-12-31"}),
+  ];
+  for (const day of ["2026-12-25","2026-12-31","2027-01-01"]) {
+    assert.deepEqual(trainingAttention(people,inputs,defs,day), []);
+  }
+  assert.equal(trainingAttention(people,[inputs[0]],defs,"2026-12-31")[0].days,0);
+  assert.deepEqual(trainingAttention(people,[inputs[0],{...inputs[1],startDate:"2026-12-30"}],defs,"2026-12-25"),[]);
+});
+
+test("even a one-day uncovered interval retains the impending and expired warning", () => {
+  const inputs = [
+    record("old", {endDate:"2026-12-30"}),
+    record("renewal", {startDate:"2027-01-01",endDate:"2027-12-31"}),
+  ];
+  for (const [day,days] of [["2026-12-25",5],["2026-12-30",0],["2026-12-31",-1]]) {
+    assert.deepEqual(trainingAttention(people,inputs,defs,day).map(r=>[r.record.id,r.days]),[["old",days]]);
+  }
+  assert.deepEqual(trainingAttention(people,inputs,defs,"2027-01-01"),[]);
+});
+
+test("unrelated or incomplete future records do not hide the old warning", () => {
+  const old = record("old", {endDate:"2026-12-31"});
+  const renewal = record("renewal", {startDate:"2027-01-01",endDate:"2027-12-31"});
+  const others = [
+    {operator:"АОН"}, {aircraftType:"AW109"}, {personId:"other"},
+    {category:"Лётная подготовка"}, {certificationType:"Авиационная безопасность"},
+    {endDate:""}, {endDate:"2027-02-31"}, {endDate:"2026-12-31"},
+  ];
+  for (const patch of others) {
+    assert.deepEqual(trainingAttention(people,[old,{...renewal,...patch}],defs,"2026-12-25").map(r=>[r.record.id,r.days]),[["old",6]],JSON.stringify(patch));
+  }
+  for (const endDate of ["","2026-02-31"]) {
+    assert.deepEqual(trainingAttention(people,[{...old,endDate},renewal],defs,"2026-12-25").map(r=>[r.record.id,r.days]),[["old",null]]);
+  }
+});
+
+test("a later future renewal does not hide a potentially incomplete earlier scheduled replacement", () => {
+  const inputs = [
+    record("old", {endDate:"2026-12-31"}),
+    record("earlier", {startDate:"2026-12-29",endDate:""}),
+    record("later", {startDate:"2027-01-01",endDate:"2027-12-31"}),
+  ];
+  assert.deepEqual(trainingAttention(people,inputs,defs,"2026-12-25").map(r=>[r.record.id,r.days]),[["old",6]]);
+});
